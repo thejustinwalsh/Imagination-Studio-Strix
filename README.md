@@ -6,8 +6,53 @@ Available models and settings depend on the machine, installed components and ru
 
 ![Imagination Studio](docs/screenshots/imagination-studio.webp)
 
-**Start here:** [Windows](#windows) · [Mac](#mac) · [NVIDIA Linux](#nvidia-linux) ·
+**Start here:** [About this fork](#about-this-fork-amd-strix-halo--rocm-port) ·
+[Windows](#windows) · [Mac](#mac) · [NVIDIA Linux](#nvidia-linux) ·
 [Using Studio](#using-studio) · [Documentation](#documentation)
+
+## About this fork: AMD Strix Halo / ROCm port
+
+This is the [SMF Works](https://github.com/smfworks) fork and port of
+[Imagination Studio by keys+Wasserman](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman)
+for **AMD Strix Halo** on Linux with ROCm. Upstream remains the source of the Studio;
+this fork carries the AMD/ROCm work and the pull requests opened against that repository.
+
+**Tested hardware.** mikesai7-class machines: AMD Ryzen AI Max+ with Radeon 8060S
+(Strix Halo, `gfx1151`), ROCm 7.2.4, Omarchy/Arch Linux, 128 GB unified memory.
+
+**Recommended build.** Branch
+[`rocm-round3`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/rocm-round3)
+at [`76a653d`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/commit/76a653d905bc5fd583486d854fc2f2c84f89d7e5).
+That is the build deployed on the tested machine. This repository's default branch
+(`main`) tracks upstream and does not include the port by itself.
+
+**Setup recipe.** [docs/rocm-setup-recipe.md](docs/rocm-setup-recipe.md).
+Do not run the CUDA oneshot installers (`oneshot-setup.sh`, `oneshot-setup-spark.sh`)
+on this hardware.
+
+**Key fixes** opened as upstream pull requests (still open as of 4 Dec 2026). There is no #313.
+
+- [#310](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/310) Music: name the AMD GPU and use the measured rate
+- [#311](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/311) Memory guard: apply the rate-of-fall rule only near the floor
+- [#312](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/312) Voice: Fish Audio Drama 3 on ROCm
+- [#314](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/314) Qwen vision: a matmul instead of MIOpen's Conv3d (avoids a SIGSEGV)
+- [#315](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/315) Keep ComfyUI's log across restarts, and copy it aside at a crash
+- [#316](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/316) Job logs name the engine `rocm` on a ROCm torch
+- [#317](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/317) Voice: keep the draws a stall replaced, in `rejected/`
+- [#318](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/318) Keep FastH3's sparse attention at every size (dark 480p drafts)
+- [#319](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/319) Label a memory-guard stop's log as `comfy-guard`, not `comfy-crash`
+- [#320](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/320) Memory guard: hold a rate-of-fall stop until it has lasted 0.5 s
+
+**Known limits.** Heat sets the pace: GPU edge around 85 °C can cancel a long job in an
+external runner, and Tctl has been seen near 95 °C. On the Dust Run slate, keepers were
+about 4.5× slower than on an NVIDIA DGX Spark, music about 2.6×, stills about 3.7×.
+Do not enable PyTorch TunableOp: a same-seed draft was about 8% faster in job time, but
+the picture was not visually equivalent. Music length can still differ from the Spark
+on the same seed (ComfyUI fp16 here, TensorFold int8 there). MiniMax-H3-Image was not
+tried on this path.
+
+The sections below are upstream's README, kept intact.
+
 
 ## Windows
 
@@ -166,6 +211,7 @@ sign-in. Never post keys, tokens or private addresses in issues, logs or screens
 
 | Guide | Contents |
 |---|---|
+| [AMD Strix Halo / ROCm setup recipe](docs/rocm-setup-recipe.md) | This fork's tested install, recommended `rocm-round3` build, and known limits |
 | [Windows](docs/windows.md) | Native setup, components, qualification and tray |
 | [Mac & Linux installation](docs/installation.md) | Hardware, install flags, upgrades, memory guards and workers |
 | [AMD GPU on Linux (ROCm)](docs/rocm-linux.md) | A tested Strix Halo install, what differs from CUDA, and measured times |
