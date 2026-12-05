@@ -8,11 +8,15 @@ tried.
 This is a port in progress. The CUDA installer (`oneshot-setup.sh`, `oneshot-setup-spark.sh`) installs a
 CUDA build of PyTorch and must not be run here. The steps in this page replace it.
 
-The recommended build is this fork's [`rocm-round3`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/rocm-round3)
-branch at [`76a653d`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/commit/76a653d905bc5fd583486d854fc2f2c84f89d7e5).
-That is the tree deployed and tested on the machine below. It includes #307–#312 and the later
-fixes in #314–#320. Those pull requests had not merged into upstream `main` when this page
-was updated (4 Dec 2026). There is no #313.
+The recommended build is this fork's [`rocm-final`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/rocm-final)
+branch at [`869b450`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/commit/869b45008df1b9ad8397e0363e65a09b304c1d74). It is upstream `main` (`16f00b4`)
+with the heads of all thirteen pull requests below merged in stack order (#307, #308, #310, #309, #312, #317,
+#311, #320, #315, #319, #314, #316, #318), without conflicts. Its code is the same as the earlier
+[`rocm-round3`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/rocm-round3) build at
+[`76a653d`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/commit/76a653d905bc5fd583486d854fc2f2c84f89d7e5), which ran the tests and the 60-second
+production run on the machine below; `rocm-final` adds the updated #309 page and #307's test. Those pull
+requests had not merged into upstream `main` when this page was updated (4 Dec 2026); merging them is the
+upstream maintainer's call. #313 is not one of them: it does not exist as a pull request or an issue upstream.
 
 | PR | Branch | What it does |
 |---|---|---|
@@ -39,9 +43,11 @@ on the `rocm-docs` branch (#309); that page is not on `main` yet.
 
 | | |
 |---|---|
+| Computer | ASUS ROG Flow Z13 (GZ302EA), firmware GZ302EA.311 (1 Aug 2025) |
 | APU | AMD Ryzen AI Max+ 395 with Radeon 8060S (Strix Halo, `gfx1151`), unified memory |
-| Memory | 128 GB specified; the OS saw 121.5 GB. The kernel's GPU-visible pool (GTT) was 96 GiB (`amdgpu.gttsize=98304`). Visible VRAM as reported by the driver was 4 GiB; FastH3 and Drama 3 spill into GTT. |
-| OS | Arch-based Linux (Omarchy 4.5.0), kernel 7.2.15, x86_64 |
+| Memory | 128 GB specified; the OS saw 121.5 GB. The kernel's GPU-visible pool (GTT) was 96 GiB (`amdgpu.gttsize=98304`). The firmware's VRAM carve-out was 4 GiB (`mem_info_vram_total` 4294967296); FastH3 and Drama 3 live in GTT. TODO: the name of the firmware setting that sets the carve-out was not read (it needs the firmware setup screen); 4 GiB worked and nothing here needed more. |
+| OS | Arch-based Linux (Omarchy 4.5.0), kernel 7.2.15-4-omarchy, linux-firmware 20260916-1, x86_64 |
+| Kernel command line (memory) | `amdgpu.gttsize=98304 ttm.pages_limit=25165824` (and `zswap.enabled=0`, which was there for other reasons and is not needed by the Studio) |
 | ROCm | 7.2.4 in `/opt/rocm` (`/opt/rocm/.info/version`) |
 | Python and torch | Python 3.12.16 in the Studio venv (the system's Python was 3.14 and is not used). PyTorch 2.14.1+rocm7.2, torchvision 0.29.1+rocm7.2, torchaudio 2.11.0+rocm7.2, HIP 7.2.53211, triton 3.8.0, transformers 5.24.1 |
 | ComfyUI | the commit the CUDA installer pins, `b9b290e43f1eb379946dfeb013faf9bbefa1a618` (leave it there: the later MiniMax-H3-Image pin is a Mac path and was not used) |
@@ -74,17 +80,20 @@ ls -l /dev/kfd /dev/dri/renderD*
 
 ### GTT size **(needs root to change)**
 
-FastH3 held about 70 to 77 GB of GPU-visible memory. The kernel parameter `amdgpu.gttsize=98304` (96 GiB) was
-already on the tested machine's kernel command line. Check, without root:
+FastH3 held about 70 to 77 GB of GPU-visible memory. Two kernel parameters were already on the tested
+machine's command line: `amdgpu.gttsize=98304` (96 GiB of GTT) and `ttm.pages_limit=25165824` (the memory
+manager's page limit, 25,165,824 pages of 4 KiB = 96 GiB, so it does not cap GTT below that). Check, without root
+(`/sys/module/amdgpu/parameters/gttsize` was not readable by a normal user on the tested machine):
 
 ```bash
-cat /sys/module/amdgpu/parameters/gttsize          # 98304
-# bytes; 96 GiB is 103079215104
-cat /sys/class/drm/card*/device/mem_info_gtt_total
+tr ' ' '\n' < /proc/cmdline | grep -E 'gttsize|pages_limit'   # amdgpu.gttsize=98304, ttm.pages_limit=25165824
+cat /sys/module/ttm/parameters/pages_limit                    # 25165824
+cat /sys/class/drm/card*/device/mem_info_gtt_total            # 103079215104 (96 GiB, in bytes)
 ```
 
-If `gttsize` is smaller, ask an administrator to add `amdgpu.gttsize=98304` to the bootloader and reboot. This
-recipe cannot do that without root.
+If either is missing or GTT is smaller, ask an administrator to add
+`amdgpu.gttsize=98304 ttm.pages_limit=25165824` to the bootloader and reboot. This recipe cannot do that without
+root. `scripts/verify-rocm-recipe.sh` (section 6) checks all three.
 
 ### Tools, disk, and what not to run
 
@@ -112,19 +121,20 @@ and Drama 3 have their own community licences in the repositories; the Studio al
 ## 1. Clone the Studio
 
 Until the open pull requests merge into upstream `main`, use this fork and check out the
-recommended build, `rocm-round3` at `76a653d`. That branch already contains #307–#312 and
-#314–#320. (An earlier version of this recipe merged #307–#312 by hand off `main`; prefer
-the integrated branch.) After the pull requests merge upstream, `git clone` of
+recommended build, `rocm-final` at `869b450`. That branch already contains #307–#312 and
+#314–#320. (`rocm-round3` at `76a653d` is the same code and is the rollback; an earlier version of this
+recipe merged #307–#312 by hand off `main`.) After the pull requests merge upstream, `git clone` of
 `Keys-Wasserman/Imagination-Studio-by-keys-Wasserman` and `git checkout main` is enough.
 
 ```bash
 git clone https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman.git ~/imagination-studio
 cd ~/imagination-studio
-git checkout rocm-round3
-# 76a653d — Merge round-3 guard-log label and memory-rate confirmation into rocm-round3
+git checkout rocm-final
+# 869b450 — Merge #318 (rocm-draft-darkness-pr @ aaaf127) into rocm-final
 ```
 
-To pin the exact deployed revision: `git checkout 76a653d`. Do not force-push.
+To pin it: `git checkout 869b450`. The earlier tested build is `git checkout rocm-round3` (`76a653d`). Do not
+force-push.
 
 Export the same paths the service uses (the tested unit file used these values):
 
@@ -383,11 +393,30 @@ On the tested machine, after #307–#312, those printed:
 Open `http://127.0.0.1:7870` in a browser on the same machine. The checks below were run through the HTTP API;
 they were not repeated in a browser.
 
+### The whole recipe in one read-only check
+
+`scripts/verify-rocm-recipe.sh` (on this fork's `main`) checks every step above without changing anything: ROCm
+and `gfx1151`, `/dev/kfd`, the kernel parameters and GTT, the venv's Python and ROCm torch, the constraints
+file, the ComfyUI pin and model paths, each model file, the clone and the #307/#314 changes, the user service
+and that neither it nor a running ComfyUI has TunableOp, `/api/state`, Voice and Music, the newest finished
+clip's log (`engine: rocm`, `sparse attention 0.8`), and the temperatures and free memory now. Each line is PASS,
+WARN or FAIL; the exit status is 1 if anything failed. No root, no jobs, no restarts.
+
+```bash
+bash scripts/verify-rocm-recipe.sh       # PREFIX, SPARK_MODELS, DRAMA3_CUDA_MODEL, STUDIO_URL, CLONE override the defaults
+```
+
+On the tested machine (4 Dec 2026) it printed 32 PASS, 0 FAIL and one WARN on the `rocm-final` build just after
+a service restart: no finished clip yet, because the queue starts empty. Run once more after a clip; on the
+earlier build, with clips in the queue, the clip-log checks passed too (`engine: rocm`, `sparse attention 0.8`).
+
 ## 7. Per-feature verification
 
-Times and temperatures are from the tested machine, through the Studio's queue. The GPU was treated as too hot
-at about 90 °C; that line was never reached in these runs (peaks were 77 to 87 °C). Free system memory stayed
-well above the 12 GB floor.
+Times and temperatures are from the tested machine, through the Studio's queue. In these short runs the GPU edge
+peaked at 77 to 87 °C. In a later 60-second production run (41 clips over eight hours, see
+[docs/rocm-linux.md](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/blob/rocm-docs/docs/rocm-linux.md)) the edge reached 86 °C and Tctl 95 °C, and an
+external runner had to pause or cancel four times at an edge of 85 °C. Free system memory stayed above the
+12 GB floor; the lowest was 18.1 GiB (see the memory guard section).
 
 ### Pictures (Qwen-Image 2.1 Turbo)
 
@@ -503,31 +532,54 @@ way (it did not kill the process).
 #320, which is in `rocm-round3`, additionally holds a rate-rule stop until it has stayed true for 0.5 s, so a
 brief drop during a load is not enough to kill the job. The absolute floor still stops immediately.
 
+**The lowest point seen, and why.** In the 60-second production run, MemAvailable fell once to 18.1 GiB
+(19,011,684 kB at 2:28 PM ET on 4 Dec), still above the floor. That job was the first video after a Music 3 job
+had been cancelled for heat: the same ComfyUI process still held the music models (a 15.9 GB text encoder among
+them) when FastH3 loaded, and ComfyUI's log shows both loads with no restart between. The dip came at the end of
+the prompt; the Studio then released ComfyUI (`released module=comfy`, 15,335 MB available). No other program
+was involved. Running `bash spark/comfy.sh stop` between a music batch and a video batch avoids it.
+
 See also [docs/memory-guard.md](memory-guard.md).
 
 ## Known gaps
 
-- **Heat sets the pace.** On the Dust Run slate, Tctl reached about 95 °C and GPU edge 85 °C more than once.
-  An external runner that cancels a job when edge is at or above 85 °C will throw away in-progress work.
-  Starting cool, or running music before keepers, does not stop the climb during a long job. The Studio's
-  own ACPI wait does not read the amdgpu edge sensor.
+- **Heat sets the pace.** On the Dust Run slate, Tctl reached about 95 °C and GPU edge 85 °C more than once; in
+  the 60-second production run, edge reached 86 °C, Tctl was at or over 90 °C for about 8 minutes, and Music 3
+  plateaued at 83–84 °C edge. An external runner that cancels a job when edge is at or above 85 °C throws away
+  in-progress work. The Studio's own pre-start wait reads the hottest ACPI zone: on this machine that is
+  `acpitz` (`thermal_zone1`), which follows the CPU's Tctl within about 2 °C (trip points 100 °C passive,
+  120 °C critical), not the GPU. Without `nvidia-smi` the Studio has no GPU reading and no live stop. The fork
+  branch [`rocm-amd-thermal`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/rocm-amd-thermal) reads the amdgpu edge sensor for both (not upstream yet).
+- **GPU ring timeout once.** On 3 Dec at 11:34 PM ET, after a day of renders, the kernel logged an amdgpu
+  `ring gfx_0.0.0` timeout in the desktop compositor, not in the Studio. The machine recovered without a reboot.
+  No amdgpu errors were logged during the production run on 4 Dec. Watch `journalctl -k | grep amdgpu`.
 - **Slower than a DGX Spark.** On the same Dust Run slate, keepers were about 4.5× slower, music about 2.6×,
-  stills about 3.7×.
+  stills about 3.7×. In the 60-second production run, keepers were 4.6× slower (13,135 s vs 2,844 s), drafts
+  4.1× (3,612 s vs 878 s) and music about 4.5× (380 s vs 84 s for a 40 s take); the Spark used its TensorFold
+  engine. The same seed does not give the same picture across the two machines.
 - **Do not enable PyTorch TunableOp** (`PYTORCH_TUNABLEOP_ENABLED`). A same-seed draft was about 8% faster in
   job time, but the picture was not visually equivalent (PSNR about 18 dB versus the untuned take).
 - **Music length can still differ from the Spark** on the same seed: this path uses ComfyUI (DiT fp16), the
   Spark uses TensorFold Music 3 (int8). That is not a one-line fix in this recipe.
 - **MiniMax-H3-Image is a Mac-only path here.** It needs a newer ComfyUI pin (`02457b8c`). This install stays
   on `b9b290e4`. That model was not downloaded.
-- **Two pre-existing test failures.** `tests/test_windows_runtime.py::test_native_discovery_uses_runtime_image_inventory_and_powershell`
-  and `test_native_discovery_never_starts_posix_scan_or_installer` fail on this tree. They fail the same way
-  without the ROCm changes. The rest of the suite on `rocm-round3` at `76a653d` was 2,566 passed, 96 skipped.
+- **Three pre-existing test failures, all Windows-only.** `tests/test_windows_runtime.py::test_native_discovery_uses_runtime_image_inventory_and_powershell`,
+  `test_native_discovery_never_starts_posix_scan_or_installer` and
+  `tests/test_windows_install.py::test_dependency_probe_reads_metadata_without_importing_gpu_libraries` fail on
+  Linux. They fail the same way on `rocm-round3` (`76a653d`). On `rocm-final` (`869b450`) the rest of the suite
+  was 2,557 passed, 97 skipped (4 Dec 2026).
 - **No TensorFold H3 or Music 3 CUDA binary.** Video and music go through ComfyUI. There is no HIP build of
   `libtf_h3.so`.
 - **Voice is not real-time to the first sample.** A part plays only when it has finished. Prefill still uses
   transformers' slower fallbacks (about 2 s for a short line). The engine has no word check of its own; the
   app's Whisper check does that afterwards. Clone takes were checked for words, not for likeness to the
   reference.
+- **Long videos were run only with the Segment fixes.** A 16 s take as two 8 s parts (864×480, FastH3 4 passes,
+  Segment headings in the prompt) rendered on ROCm with the commits on this fork's
+  [`fix/long-video-segment-beats`](https://github.com/smfworks/Imagination-Studio-by-keys-Wasserman/tree/fix/long-video-segment-beats)
+  branch (not upstream yet): 356 s and 368 s per part, 725 s in all; part 2 opened on part 1's last frame, and the
+  joined file was 383 frames (16.0 s) with sound. The GPU edge peaked at 84 °C. Upstream `main`'s long video was
+  not run here.
 - **The Qwen-Image 2.1 40-step full checkpoint, YuE2, SFX/Foley, LoRAs, reference-picture video (`--ref2va`),
   the video upscaler, SAM and the Nemotron Bolt brain were not tried on ROCm.**
 - **Not browser-tested.** The figures above are from the HTTP API on this one machine. No NVIDIA card, no
@@ -558,9 +610,9 @@ on a ROCm torch. `/api/state` already reported `ROCm · ComfyUI` after #308.
 Nothing in this recipe deletes files. To go back:
 
 1. `systemctl --user stop imagination-studio.service` (this also runs `spark/comfy.sh stop`).
-2. In `~/imagination-studio`, check out the revision you started from (for example `git checkout main` if you
-   have not committed local changes, or `git switch -` / `git reset --hard <sha>` if you recorded the SHA
-   before merging the ROCm branches). Do not force-push.
+2. In `~/imagination-studio`, check out the revision you started from: `git checkout rocm-round3` (`76a653d`,
+   the build tested before `rocm-final`), `git checkout rocm-round2` (`8336322`, the round-2 build), or
+   `git checkout main` for upstream without the ROCm changes. Do not force-push.
 3. If you edited the user unit, restore the previous file and run `systemctl --user daemon-reload`.
 4. `systemctl --user start imagination-studio.service` only if you still want the Studio.
 
