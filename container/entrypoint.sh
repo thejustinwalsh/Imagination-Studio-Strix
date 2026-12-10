@@ -50,6 +50,10 @@ export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$PREFIX/cache}"
 export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-$PREFIX/cache/triton}"
 export MPLCONFIGDIR="${MPLCONFIGDIR:-$PREFIX/config/matplotlib}"
 
+# Voice (Fish Audio Drama 3) looks in ~/models/drama-3 by default; in the
+# container the models live on the models mount. An explicit setting wins.
+export DRAMA3_CUDA_MODEL="${DRAMA3_CUDA_MODEL:-$SPARK_MODELS/drama-3}"
+
 say() { echo "[strix] $*"; }
 
 for DIR in "$PREFIX" "$SPARK_MODELS" "$STUDIO_HOME" "$HF_HOME" "$XDG_CACHE_HOME"; do
