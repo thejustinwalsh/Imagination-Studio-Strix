@@ -1,10 +1,19 @@
 # Strix Halo container implementation handoff
 
-## Status — 10 December 2026 (implementation in progress)
+## Status — 10 December 2026 (implementation on `main`)
 
-The container path is implemented on this branch and CI-validated at the static
-level; the image has not been published yet, and no container or GPU test has
-run on hardware. What exists now:
+Per the owner's instruction of 10 December 2026, the implementation now lives
+on the repository's default branch `main`: the work was merged from
+`setup/strix-halo-container-handoff` (a normal merge commit — no reset, no
+force-push, every commit preserved; the branch is kept for reference). With the
+workflow on the default branch, `workflow_dispatch` of
+`.github/workflows/container.yml` works directly: it builds, smoke-checks and
+publishes `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-<commit>`, and
+the verify job pulls the published digest back.
+
+The container path is implemented and CI-validated at the static level; the
+image has not been published yet, and no container or GPU test has run on
+hardware. What exists now:
 
 - `container/`: the derived `Containerfile` (base pinned by digest in
   `container/base.env`, ComfyUI at the recipe's tested pin, dependency installs

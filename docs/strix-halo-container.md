@@ -149,8 +149,9 @@ scripts/strix-container-build.sh --smoke    # builds <published>:sha-<commit> an
 ```
 
 CI (`.github/workflows/container.yml`) builds the same image on every push to
-`main` and publishes **only on `workflow_dispatch`** — run it from the feature
-branch before any merge, watch it through, and record the digest it prints.
+`main` and publishes **only on `workflow_dispatch`**: trigger it (Actions →
+strix-container → *Run workflow*), watch it through, and record the digest it
+prints in *Recorded image* below.
 
 ## Update and rollback
 

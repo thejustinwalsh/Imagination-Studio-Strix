@@ -1,12 +1,14 @@
 # The Strix Halo container: static checks, a base-image inventory, the image
 # build with its smoke check, and — on workflow_dispatch only — publishing to
 # ghcr.io/thejustinwalsh/imagination-studio-strix with an immutable commit tag
-# and verifying the published digest (docs/strix-halo-container.md).
+# and a digest-verify job that pulls the published digest back (docs/strix-halo-
+# container.md).
 #
-# The publisher is deliberately manual: every build pulls the ~5 GiB base image,
-# so it runs when someone asks for it, from the branch being finished, before any
-# merge. The GHCR package is created by the first push; its visibility follows
-# the public repository (public anonymous pulls).
+# Publishing is deliberately manual: every build pulls the ~5 GiB base image, so
+# it runs when someone asks for it — `workflow_dispatch`, then record the digest
+# the run prints. Pushes to main build and smoke-check without pushing. The GHCR
+# package is created by the first publish; its visibility follows the public
+# repository (public anonymous pulls).
 #
 # The base image digest lives in container/base.env alone; every step sources it.
 
