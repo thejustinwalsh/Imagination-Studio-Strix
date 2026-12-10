@@ -128,7 +128,7 @@ The published image is pulled **by digest**, never by an assumed `latest`. The
 digest recorded for the current build is in *Recorded image* below.
 
 ```bash
-podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a616829225f4745dd0c0f191b561f6b722c99cf76562866636b9c8e2c6
 ```
 
 The package is public (the repository is public): anonymous pulls work, no
@@ -144,7 +144,7 @@ podman login ghcr.io   # username + a read:packages token (a classic PAT or fine
 From a checkout of this repository (the helpers live in `scripts/`):
 
 ```bash
-STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2 \
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a616829225f4745dd0c0f191b561f6b722c99cf76562866636b9c8e2c6 \
   scripts/strix-container-run.sh
 ```
 
@@ -325,7 +325,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2
+Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a616829225f4745dd0c0f191b561f6b722c99cf76562866636b9c8e2c6
 ExecStart=%h/imagination-studio/scripts/strix-container-run.sh
 ExecStop=%h/.local/bin/podman-stop %h
 TimeoutStopSec=90
@@ -358,12 +358,12 @@ The digest of the image CI published from this branch, with the run that
 published it. Updated by hand from the workflow summary; the pull, run and
 rollback commands above use exactly this reference.
 
-- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2`
-- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-17e5b65e1bee73948383b20f2be058b966345014`
-- **Studio commit:** `17e5b65e1bee73948383b20f2be058b966345014` (the `main` this image was built from; `io.strix.studio-ref`)
-- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:116b1fcf5263a2cf4c6ef7570964816fb43b77d23d627baad9cbfabb4240d656`)
+- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a616829225f4745dd0c0f191b561f6b722c99cf76562866636b9c8e2c6`
+- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-f1dd2c2417520b0133d53ad7c0a38c81a423aad2`
+- **Studio commit:** `f1dd2c2417520b0133d53ad7c0a38c81a423aad2` (the `main` this image was built from; `io.strix.studio-ref`). This is the build that ships the **pinned real ffmpeg** (`container/ffmpeg-pin.env`) with the libx264/libx265 gate.
+- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:d89096f4c97612c9c638e90737d3bc5542d55c095712f544031a2c17628bb978`)
 - **Base image:** `docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fe…` (full digest in `container/base.env`)
-- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/48608965333> — its `verify` job pulls this digest back and re-runs the smoke check on the published artifact.
+- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/48626990849> — its `verify` job pulls this digest back and re-runs the smoke check on the published artifact; the build's ffmpeg step verified the pinned SHA256 and asserted libx264/libx265.
 - **Package visibility:** public (anonymous pulls verified against the registry).
 
 To move to a newer build, run `.github/workflows/container.yml` (workflow_dispatch)

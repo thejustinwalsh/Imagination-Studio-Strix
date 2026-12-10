@@ -11,13 +11,19 @@ workflow on the default branch, `workflow_dispatch` of
 publishes `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-<commit>`, and
 the verify job pulls the published digest back.
 
-**The first publish completed** (run 48608965333, from `17e5b65`): the image is
-at `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9…` (full
-reference and the run link in `docs/strix-halo-container.md` "Recorded image"),
-the package is public (anonymous pulls verified against the registry), and the
-run's verify job re-ran the smoke check on the published artifact. What remains
-is the GPU validation on the target host — the only level this environment
-cannot run.
+**The image is published and carries the real ffmpeg.** The first publish (run
+48608965333, from `17e5b65`) was superseded by run 48626990849 (from `f1dd2c2`),
+which adds the pinned ffmpeg (BtbN 9.1, `container/ffmpeg-pin.env`, SHA256-verified
+at build time, libx264/libx265 gated exactly) the Studio's concat/Finish/HDR/line-art
+paths need. The current image is
+`ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a6…` (full reference,
+tag and run link in `docs/strix-halo-container.md` "Recorded image"); the package is
+public (anonymous pulls verified against the registry), and the run's verify job
+pulled the digest back and re-ran the smoke check on the published artifact. The
+specific-interface bind (`STRIX_PUBLISH=loopback|lan|<IPv4>`, a direct `-p` bind, no
+proxy) is in the run helper. What remains is the GPU validation on the target host —
+the only level this environment cannot run — which must also settle the torch/ROCm
+7.15-vs-7.2 and AVX-512-speed questions.
 
 The container path is implemented and CI-validated at the static and container
 levels; no container or GPU test has run on hardware. What exists now:
