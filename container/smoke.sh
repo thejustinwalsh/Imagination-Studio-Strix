@@ -82,16 +82,33 @@ for TOOL in pgrep pkill ps awk find grep sed curl rsync; do
   if command -v "$TOOL" > /dev/null 2>&1; then ok "$TOOL"; else bad "$TOOL missing (the image installs procps-ng, findutils and gawk)"; fi
 done
 
-section "ffmpeg"
-if command -v ffmpeg > /dev/null 2>&1; then
-  ok "ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')"
+section "ffmpeg (the pinned build: libx264/libx265 are a hard gate)"
+FFMPEG_PATH="$(command -v ffmpeg || true)"
+if [ -n "$FFMPEG_PATH" ]; then
+  ok "ffmpeg at $FFMPEG_PATH ($("$FFMPEG_PATH" -version 2>/dev/null | head -1 | awk '{print $3}'))"
 else
-  bad "no ffmpeg"
+  bad "no ffmpeg on PATH"
 fi
-if ffmpeg -hide_banner -encoders 2>/dev/null | grep -qE "libx264|libopenh264"; then
-  echo "  INFO an x264-class encoder is present"
-else
-  echo "  INFO no x264-class encoder in the system ffmpeg (the base image ships ffmpeg-free); video muxing may fall back to imageio-ffmpeg — check on the GPU host"
+# The Studio calls `ffmpeg -c:v libx264` by name (chain.py, finish.py, hlg.py,
+# lineart.py), so libx264 and libx265 must be present EXACTLY. libopenh264 is not a
+# substitute and must never satisfy this gate — that fuzzy match masked the gap once.
+for ENC in libx264 libx265; do
+  if ffmpeg -hide_banner -h "encoder=${ENC}" > /dev/null 2>&1; then
+    ok "ffmpeg encoder ${ENC}"
+  else
+    bad "ffmpeg encoder ${ENC} missing — the Studio's concat/Finish/HDR/line-art paths need it"
+  fi
+done
+# The pinned build must be the one on PATH (it shadows the base's ffmpeg-free).
+case "$FFMPEG_PATH" in
+  /usr/local/bin/ffmpeg) ok "ffmpeg is the pinned build (/usr/local/bin, ahead of the base's /usr/bin)" ;;
+  "") ;;
+  *) bad "ffmpeg resolves to $FFMPEG_PATH, not the pinned /usr/local/bin/ffmpeg" ;;
+esac
+# GPU decode/encode (VAAPI/AMF) is present for the Radeon 8060S but unused by the
+# Studio's current CPU-encode paths; reported, not gated.
+if ffmpeg -hide_banner -h decoder=h264_vaapi > /dev/null 2>&1; then
+  echo "  INFO VAAPI decoders available (GPU decode capable; the Studio encodes on CPU for now)"
 fi
 
 section "Studio server"

@@ -69,7 +69,32 @@ Containerfile:
 - asserts after every install that the GPU packages are unchanged and HIP
   support remains (`container/make-gpu-constraints.sh`,
   `container/check-gpu-lock.sh`),
-- records the resolved inventory in the image (`/opt/strix-venv-freeze.txt`).
+- records the resolved inventory in the image (`/opt/strix-venv-freeze.txt`),
+- installs a **real ffmpeg** over the base's ffmpeg-free (below).
+
+### The real ffmpeg (pinned, SHA256-verified)
+
+The base image's ffmpeg is **ffmpeg-free**: it has `libopenh264` and `aac` but
+**no `libx264` and no `libx265`**. The Studio calls `ffmpeg -c:v libx264` by
+name in `app/chain.py` (long-video concat), `app/finish.py` (Finish / Tesseract
+MP4 / dailies reel), `app/hlg.py` (HDR finish) and `app/lineart.py`, so those
+paths need a build that carries the encoders. (An earlier smoke check matched
+`libx264|libopenh264` and so passed on `libopenh264` alone — that masked the
+gap; the gate now asserts `libx264`/`libx265` exactly and fails the build.)
+
+The image therefore ships **BtbN's ffmpeg 9.1 release-branch build** (commit
+`g0cad0744d7`), from the immutable dated release `autobuild-2026-12-10-15-30`,
+pinned by SHA256 in `container/ffmpeg-pin.env` and verified at build time before
+it is extracted. Its configure line carries `--enable-libx264 --enable-libx265
+--enable-vaapi --enable-amf`, third-party libs linked static, and runtime CPU
+dispatch: on Strix Halo (Zen 5, full-width AVX-512) ffmpeg and x264 both detect
+the CPU at run time, so this generic build **uses AVX-512 on the machine**
+without a Strix-specific compile, and VAAPI/AMF expose the Radeon 8060S's GPU
+decode/encode (available; the Studio's current paths encode on CPU). It installs
+to `/usr/local/bin`, ahead of the base's `/usr/bin/ffmpeg` on `PATH`; the base's
+ffmpeg-free stays, shadowed. It is a GPL/version3 build, so the corresponding
+source (ffmpeg, x264, x265 — all public) must accompany the image; see
+`THIRD_PARTY_NOTICES.md`.
 
 Model weights are never in the image. Nothing in the build downloads a model.
 
@@ -325,7 +350,7 @@ data folders under `STRIX_DATA`. The unit is a convenience, not a requirement:
 | The container will not start: `cannot use /data/…` | The bind mounts are not owned by the user running the container (rootless Podman maps the container's root to it). The run helper creates them; if you made them by hand with another owner, fix the ownership. |
 | Studio answers but the queue refuses jobs | Read the refusal: it names what holds the memory. `GET /api/memory` (`headroom_mb`, `others`). Do not lower a floor to make a job fit. |
 | `401` from another device | The access key: `X-Studio-Key` header or `/?key=…` once. It lives in `$STRIX_DATA/studio/access-key`. |
-| Video muxing fails on a codec | The base image ships ffmpeg-free; check the smoke check's encoder note and `imageio-ffmpeg` inside the image. The native recipe's machine used a full distro ffmpeg; this gap is recorded, not fixed. |
+| Video muxing fails on a codec | The image ships a pinned real ffmpeg (BtbN 9.1 GPL, `container/ffmpeg-pin.env`) with `libx264`/`libx265`; the smoke gate asserts them exactly. If a mux still fails, check `ffmpeg -hide_banner -encoders` inside the container and the pinned build's configure line. |
 
 ## Recorded image
 

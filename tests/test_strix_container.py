@@ -292,6 +292,36 @@ def test_smoke_check_covers_the_whole_image():
         assert needle in text, needle
 
 
+def test_smoke_gate_requires_libx264_and_libx265_exactly():
+    # The Studio calls `ffmpeg -c:v libx264` by name; the gate must assert libx264
+    # and libx265 exactly (ffmpeg -h encoder=NAME), and the fuzzy match that once
+    # let libopenh264 stand in for libx264 must be gone for good.
+    text = read("container/smoke.sh")
+    assert "libx264" in text and "libx265" in text
+    assert "encoder=" in text
+    assert "libx264|libopenh264" not in text
+
+
+def test_ffmpeg_pin_is_recorded_and_verified_by_the_build():
+    env = {}
+    for line in read("container/ffmpeg-pin.env").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, _, value = line.partition("=")
+            env[key.strip()] = value.strip()
+    assert re.fullmatch(r"[0-9a-f]{64}", env.get("FFMPEG_SHA256", "")), "the pin records a SHA256"
+    assert env.get("FFMPEG_RELEASE", "").startswith("autobuild-"), "an immutable dated release, not rolling latest"
+    asset = env.get("FFMPEG_ASSET", "")
+    assert "linux64-gpl" in asset and asset.endswith(".tar.xz"), asset
+    assert env.get("FFMPEG_TOPDIR", "") in asset, "the extract directory matches the asset"
+    # The Containerfile sources the pin, verifies the SHA256 before extracting, and
+    # asserts the encoders at build time so a bad pin fails the build, not the host.
+    containerfile = read("container/Containerfile")
+    assert "ffmpeg-pin.env" in containerfile
+    assert "sha256sum -c" in containerfile
+    assert "libx264" in containerfile and "libx265" in containerfile
+
+
 def test_deployment_docs_name_the_port_and_the_digest_pull():
     text = read("docs/strix-halo-container.md")
     assert "18081" in text

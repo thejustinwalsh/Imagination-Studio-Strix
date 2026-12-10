@@ -12,7 +12,10 @@
 #   - a ComfyUI checkout at the commit the ROCm recipe tested
 #     (docs/rocm-setup-recipe.md), sharing the inherited GPU venv,
 #   - the Studio's Python dependencies, installed under constraints generated
-#     from the base image itself so the optimized GPU packages cannot be replaced.
+#     from the base image itself so the optimized GPU packages cannot be replaced,
+#   - a real ffmpeg (the base's ffmpeg-free has no libx264/libx265, which the
+#     Studio's concat/Finish/HDR/line-art paths call by name), pinned by SHA256 in
+#     container/ffmpeg-pin.env, with VAAPI/AMF and runtime AVX-512 dispatch.
 #
 # Build with scripts/strix-container-build.sh (it pins the base digest from
 # container/base.env and passes the COMFYUI_PIN below). The base image's CMD
@@ -40,10 +43,10 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
 # The Studio's lifecycle needs what the minimal base does not carry: pgrep,
 # pkill and ps (spark/comfy.sh starts, stops and status-checks ComfyUI with
 # them; app/studio_home.py probes with pgrep), find (the GPU check's device
-# scan) and awk (the render scripts). The base image's own packages are left
-# untouched; this only adds the missing processes tools.
+# scan), awk (the render scripts) and xz (the pinned ffmpeg tarball below). The
+# base image's own packages are left untouched; this only adds what is missing.
 RUN set -eux; \
-    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz; \
     dnf clean all; rm -rf /var/cache/dnf/*
 
 # The Studio's code. No .git ever enters the image (.containerignore /
@@ -94,7 +97,32 @@ RUN set -eux; \
     /opt/venv/bin/python -m pip freeze > /opt/strix-venv-freeze.txt; \
     /opt/venv/bin/python -c 'import torch, torchvision, torchaudio; assert torch.version.hip, "HIP support lost during install"; print("torch", torch.__version__, "HIP", torch.version.hip)'
 
-# 5. The Studio is an explicit command; the base image's CMD stays /bin/bash.
+# 5. The real ffmpeg. The base image's ffmpeg-free carries no libx264/libx265, and
+#    the Studio calls `ffmpeg -c:v libx264` by name (app/chain.py long-video concat,
+#    app/finish.py Finish/Tesseract MP4, app/hlg.py HDR finish, app/lineart.py), so
+#    those paths need a build that has them. container/ffmpeg-pin.env pins BtbN's
+#    ffmpeg 9.1 release-branch build (commit g0cad0744d7, immutable dated release):
+#    GPL, libx264 + libx265 + VAAPI + AMF, third-party libs linked static, runtime
+#    CPU dispatch so it uses Strix Halo's full AVX-512 at runtime. The download is
+#    SHA256-verified before it is extracted, and the encoders are asserted here so a
+#    bad pin fails the build, not the machine. It lands in /usr/local/bin, ahead of
+#    the base's /usr/bin/ffmpeg on PATH (the base's ffmpeg-free stays, shadowed).
+RUN set -eux; \
+    . /opt/studio/container/ffmpeg-pin.env; \
+    FFMPEG_URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE}/${FFMPEG_ASSET}"; \
+    curl -fsSL "$FFMPEG_URL" -o /tmp/ffmpeg.tar.xz; \
+    echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/ffmpeg.tar.xz -C /tmp; \
+    install -m 0755 "/tmp/${FFMPEG_TOPDIR}/bin/ffmpeg" /usr/local/bin/ffmpeg; \
+    install -m 0755 "/tmp/${FFMPEG_TOPDIR}/bin/ffprobe" /usr/local/bin/ffprobe; \
+    rm -rf /tmp/ffmpeg.tar.xz "/tmp/${FFMPEG_TOPDIR}"; \
+    /usr/local/bin/ffmpeg -hide_banner -version | head -1; \
+    for ENC in libx264 libx265; do \
+      /usr/local/bin/ffmpeg -hide_banner -h "encoder=${ENC}" > /dev/null 2>&1 \
+        || { echo "the pinned ffmpeg lacks ${ENC}" >&2; exit 1; }; \
+    done
+
+# 6. The Studio is an explicit command; the base image's CMD stays /bin/bash.
 RUN set -eux; \
     install -m 0755 /opt/studio/container/entrypoint.sh /usr/local/bin/imagination-studio; \
     install -m 0755 /opt/studio/container/smoke.sh /usr/local/bin/imagination-studio-smoke; \

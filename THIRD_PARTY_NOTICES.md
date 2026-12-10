@@ -89,6 +89,17 @@ Those model terms still apply. It calls externally installed ComfyUI nodes; no G
 
 - The `ffmpeg` and `ffprobe` on the machine's PATH are run as separate programs (trim, control passes, encoding); none
   is bundled. FFmpeg is licensed under LGPL-2.1-or-later or GPL-2.0-or-later depending on how it was built.
+- The **Strix Halo container** (`container/`, `docs/strix-halo-container.md`) bundles a pinned **GPL/version3**
+  ffmpeg build — BtbN's FFmpeg-Builds `ffmpeg 9.1` release-branch build, commit `g0cad0744d7`, dated release
+  `autobuild-2026-12-10-15-30`, SHA256-pinned in `container/ffmpeg-pin.env` — with `libx264`, `libx265`, `libvpx`,
+  `libaom`, `libdav1d`, `libsvtav1`, `libopus`, `libmp3lame`, `libwebp`, `libtheora`, `libxvid`, `libzimg`,
+  `libvidstab`, VAAPI/AMF/Vulkan and the rest of that build's static libraries. Because it is a GPL build shipped in
+  a public image, the **corresponding source** must accompany it: FFmpeg (LGPL-2.1-or-later / GPL-2.0-or-later),
+  x264 (GPL-2.0-or-later, VideoLAN), x265 (GPL-2.0-or-later, MulticoreWare) and the other bundled libraries are all
+  public; the exact pinned build is at
+  `https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-10-15-30/ffmpeg-n9.1-34-g0cad0744d7-linux64-gpl-9.1.tar.xz`
+  and its FFmpeg source at `https://ffmpeg.org/download.html` (release/9.1). This notice is informational and does
+  not replace the license texts shipped inside each package.
 
 This file is informational and does not replace the license texts shipped inside each package.
 

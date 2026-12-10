@@ -522,8 +522,10 @@ workflow or weight of theirs.
 - **Kijai**, **DeepBeepMeep**, **ddalcu** — the ComfyUI conversions, pruned checkpoints and MLX quants that the
   wider H3 ecosystem (and Phosphene's install) relies on.
 - **FFmpeg**; **BtbN and the FFmpeg-Builds contributors**, whose pinned native Windows ARM64 GPL build supplies
-  FFmpeg and ffprobe for the Windows preview, and whose LGPL shared build of the same release is what Tesseract
-  Converter links on Windows. **VideoLAN and the x264 contributors** supply its H.264 encoder.
+  FFmpeg and ffprobe for the Windows preview, whose LGPL shared build of the same release is what Tesseract
+  Converter links on Windows, and whose pinned **ffmpeg 9.1** GPL build (commit `g0cad0744d7`,
+  `container/ffmpeg-pin.env`) is the real ffmpeg the **Strix Halo container** ships — with **VideoLAN and the x264
+  contributors** (H.264) and **MulticoreWare and the x265 contributors** (HEVC), both GPL, bundled in that build.
 - **OpenAI** — **Whisper**, and **SYSTRAN** — **faster-whisper**: the QA gate's and Voice's check of the spoken words.
 - **yt-dlp** contributors — Motion Previs reading a shot from a link.
 - **PyTorch**; **Hugging Face** — **diffusers**, **transformers** and **huggingface_hub**; **Patrick Kidger** and
