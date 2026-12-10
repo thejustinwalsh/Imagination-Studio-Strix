@@ -37,16 +37,14 @@ hardware. What exists now:
   pull/run/update/rollback commands and the three test levels kept apart.
 - Credits: kyuz0's image and toolbox are in CREDITS.md and the page's Credits.
 
-Not done yet, in order: the rebuild after the first build's two fixes (the
-minimal base image carries no `diff(1)` — the post-install comparison is
-python's now; and `pgrep`/`pkill`/`ps` were missing for `spark/comfy.sh`'s
-lifecycle — the derived image adds `procps-ng`, `findutils`, `gawk`). The
-recorded inventory (`container/base-image-inventory.txt`) and the GPU lock
-(`container/gpu-packages.lock`) are committed with this status. Still open:
-the first `workflow_dispatch` publish and its digest (recorded in
-`docs/strix-halo-container.md` "Recorded image"), the GPU validation on the
-target host, and the Cockpit decision (standalone path documented; see the
-"Cockpit support boundary" section below and `docs/strix-halo-container.md`).
+Not done yet, in order: the first `workflow_dispatch` publish and its digest
+(recorded in `docs/strix-halo-container.md` "Recorded image"), and the GPU
+validation on the target host. The Cockpit decision is made: the native
+integration ships as an experimental, version-pinned patch under
+`integrations/cockpit/` (a registered `studio` backend for cockpit@4424ccf,
+with command-policy and catalog tests run against a separate checkout; no
+hardware validation, server maturity `experimental`). The standalone path
+remains the supported one until the GPU validation passes.
 
 The original preparation status follows.
 

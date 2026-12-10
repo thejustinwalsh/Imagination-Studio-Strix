@@ -224,14 +224,24 @@ has not run yet.
 
 ## Cockpit
 
-See [integrations/cockpit/](../integrations/cockpit/) for the status of native
-Cockpit integration. The short version: AI Toolbox Cockpit's architecture
-requires a registered Python backend (catalog, schema, registry, panels,
-command-policy tests); there is no plugin hook for an external executable.
-Until that backend exists and is validated on real hardware, the supported
-integration is the standalone path above — the existing ComfyUI panel in
-Cockpit launches an independent server and must not be presented as Studio
-integration (it would bypass the Studio's scheduling and guards).
+Native Cockpit integration ships as an **experimental, version-pinned patch**
+under [integrations/cockpit/](../integrations/cockpit/) — a backend for
+[AI Toolbox Cockpit](https://github.com/kyuz0/ai-toolbox-cockpit) pinned to
+revision `4424ccf`, applied to a separate checkout by its `install.sh` (never
+to an installed Cockpit). It gives the Studio a registered backend: a server
+panel (pull/start/stop/status with the generated command confirmed before it
+runs), a models panel (the Studio's model trees, pinned revisions and measured
+sizes, local inventory without downloading), and pure command builders that
+generate the same container command the standalone helpers do — digest-pinned
+image, 18081, the device passthrough with `keep-groups`, the four persistent
+mounts. Its command-policy and catalog tests run against the patched checkout;
+**no hardware validation has run**, and the server maturity stays
+`experimental` until it does.
+
+The supported integration path until then is the standalone one above.
+Cockpit's existing ComfyUI panel must not be presented as Studio
+integration: it launches an independent server and bypasses the Studio's
+scheduling, queue and memory guards.
 
 ## GPU validation on the target host
 
