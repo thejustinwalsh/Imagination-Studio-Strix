@@ -1,0 +1,185 @@
+# The Strix Halo container: static checks, a base-image inventory, the image
+# build with its smoke check, and — on workflow_dispatch only — publishing to
+# ghcr.io/thejustinwalsh/imagination-studio-strix with an immutable commit tag
+# and a digest-verify job that pulls the published digest back (docs/strix-halo-
+# container.md).
+#
+# Publishing is deliberately manual: every build pulls the ~5 GiB base image, so
+# it runs when someone asks for it — `workflow_dispatch`, then record the digest
+# the run prints. Pushes to main build and smoke-check without pushing. The GHCR
+# package is created by the first publish; its visibility follows the public
+# repository (public anonymous pulls).
+#
+# The base image digest lives in container/base.env alone; every step sources it.
+
+name: strix-container
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck
+      - name: Shell syntax and lint
+        run: |
+          bash -n container/*.sh scripts/strix-container-*.sh
+          shellcheck -x container/*.sh scripts/strix-container-*.sh
+      - name: Ignore files in step
+        run: |
+          # .containerignore (Podman) and .dockerignore (Docker) must carry the
+          # same exclusions: a path in one and not the other changes what each
+          # engine puts in the image.
+          diff <(grep -vE '^\s*(#|$)' .containerignore | sort) <(grep -vE '^\s*(#|$)' .dockerignore | sort)
+      - name: Container command-builder tests
+        # Pure-stdlib tests of the pinned inputs and the generated podman command.
+        run: python3 -m pip install --quiet pytest && python3 -m pytest -q tests/test_strix_container.py
+
+  inspect-base:
+    # The record docs/strix-halo-container-handoff.md asks for before
+    # compatibility is decided: the base image's actual Python, torch/HIP,
+    # ComfyUI and package inventory. No GPU is needed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk for the base image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/local/swift /opt/microsoft /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h /
+      - name: Inventory
+        run: |
+          . container/base.env
+          BASE_REF="$STRIX_BASE_REGISTRY/$STRIX_BASE_IMAGE@$STRIX_BASE_DIGEST"
+          docker pull "$BASE_REF"
+          docker run --rm -v "$PWD:/work:ro" "$BASE_REF" \
+            bash /work/container/inspect-base.sh | tee base-image-inventory.txt
+          {
+            echo "### Base image inventory ($BASE_REF)"
+            echo '```'
+            cat base-image-inventory.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: base-image-inventory
+          path: base-image-inventory.txt
+
+  build:
+    # Builds the derived image and runs its smoke check (no GPU). Publishes to
+    # GHCR only on workflow_dispatch, tagged sha-<commit> (immutable); the digest
+    # is reported for docs/strix-halo-container.md.
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      published: ${{ steps.push.outputs.published }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk for the base image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/local/swift /opt/microsoft /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h /
+      - name: Check the recorded GPU lock against the base image
+        # container/gpu-packages.lock (when the repo has one) must match the
+        # pinned base image's live inventory; drift fails here, not silently.
+        run: |
+          if [ -f container/gpu-packages.lock ]; then
+            STRIX_ENGINE=docker bash container/check-base-lock.sh
+          else
+            echo "no container/gpu-packages.lock recorded yet: nothing to compare (the inspect-base artifact is the record)"
+          fi
+      - name: Build
+        id: tag
+        run: |
+          . container/base.env
+          REF="$GITHUB_SHA"
+          TAG="$STRIX_PUBLISHED_IMAGE:sha-$REF"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          docker build \
+            --file container/Containerfile \
+            --build-arg "BASE_IMAGE=$STRIX_BASE_REGISTRY/$STRIX_BASE_IMAGE@$STRIX_BASE_DIGEST" \
+            --build-arg "COMFYUI_PIN=$STRIX_COMFYUI_PIN" \
+            --build-arg "STUDIO_REF=$REF" \
+            --build-arg "BASE_REVISION=$STRIX_BASE_REVISION" \
+            --tag "$TAG" \
+            .
+          docker image inspect "$TAG" --format 'built: {{.Id}}'
+      - name: Smoke check (no GPU)
+        run: docker run --rm "${{ steps.tag.outputs.tag }}" imagination-studio-smoke
+      - name: Log in to GHCR
+        if: github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push and record the digest
+        id: push
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          . container/base.env
+          TAG="${{ steps.tag.outputs.tag }}"
+          docker push "$TAG" | tee push.log
+          DIGEST="$(docker image inspect "$TAG" --format '{{index .RepoDigests 0}}' 2>/dev/null | sed -n 's/.*@//p' || true)"
+          if [ -z "$DIGEST" ]; then
+            DIGEST="$(grep -oE 'sha256:[0-9a-f]{64}' push.log | tail -1 || true)"
+          fi
+          if [ -z "$DIGEST" ]; then
+            echo "could not read the pushed digest" >&2
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Published"
+            echo ""
+            echo "- tag: \`$TAG\`"
+            echo "- digest: \`$STRIX_PUBLISHED_IMAGE@$DIGEST\`"
+            echo ""
+            echo "Record this reference in docs/strix-halo-container.md (pull, run, rollback)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    # Pulls the published image back and runs the smoke check on the published
+    # artifact: the digest in the docs is the one that was tested.
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && needs.build.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/local/swift /opt/microsoft /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - name: Pull the published image by its digest
+        run: |
+          . container/base.env
+          DIGEST="${{ needs.build.outputs.digest }}"
+          REF="$STRIX_PUBLISHED_IMAGE@$DIGEST"
+          echo "pulling $REF"
+          docker pull "$REF"
+          docker image inspect "$REF" --format 'pulled: {{.Id}}'
+      - name: Smoke check the published artifact
+        run: |
+          . container/base.env
+          docker run --rm "$STRIX_PUBLISHED_IMAGE@${{ needs.build.outputs.digest }}" imagination-studio-smoke

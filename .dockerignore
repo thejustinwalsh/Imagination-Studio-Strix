@@ -1,0 +1,27 @@
+# Docker reads .dockerignore (Podman reads .containerignore); the two lists are
+# kept in step by tests/test_strix_container.py. See .containerignore for why
+# each path is out of the build context.
+
+.git
+.github
+.gitignore
+.gitattributes
+samples/
+docs/
+tests/
+mac/
+outputs/
+payload/
+__pycache__/
+*.pyc
+.DS_Store
+oneshot-setup.sh
+oneshot-setup-cuda.sh
+oneshot-setup-spark.sh
+oneshot-setup-rtx-spark-n1x.ps1
+oneshot-setup-rtx-6000.sh
+oneshot-essential-bundle.sh
+machdep.cpu.brand_string
+TUTORIAL.md
+NOTES-track-c.md
+BRAINS.md

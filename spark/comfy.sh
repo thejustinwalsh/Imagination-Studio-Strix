@@ -9,7 +9,7 @@
 # from what is free, not from what is available) and stops the server when available memory is under
 # SPARK_MEMORY_FLOOR_MB (default: a tenth of the machine, 12.4 GB on a Spark) or is falling there within a second.
 # Environment: PREFIX, SPARK_COMFY_PORT (8190), SPARK_MEMORY_FLOOR_MB, SPARK_MEMORY_FREE_MB (free memory under which
-# the cache is given back: two thirds of the floor), SPARK_COMFY_ARGS (ComfyUI flags, default --use-ck-attention). TF_H3_CHECK=1 and TF_H3_PROFILE=1 reach TensorFold's H3 node (see its file).
+# the cache is given back: two thirds of the floor), SPARK_COMFY_ARGS (ComfyUI flags, default --use-ck-attention, or --use-pytorch-cross-attention when the venv's torch is a ROCm build). TF_H3_CHECK=1 and TF_H3_PROFILE=1 reach TensorFold's H3 node (see its file).
 # SPARK_GOVERNOR names a machine-wide workload governor's folder (spark/workload.py): the server then starts only
 # inside a reservation of its own (spark/managed_comfy.py), with the same memory guard beside it and the governor's
 # telemetry as well, and `stop` ends that server. Unset, nothing changes.
@@ -75,6 +75,15 @@ case "${1:-start}" in
       mkdir -p "$NODE"
       cp "$HERE/studio_mmaudio/__init__.py" "$NODE/__init__.py.$$" && mv -f "$NODE/__init__.py.$$" "$NODE/__init__.py"
     fi
+    # a ROCm torch (an AMD GPU): the Studio's fixes for ComfyUI on ROCm (spark/studio_rocm: the Qwen vision patch
+    # embedding as a matmul, not MIOpen's Conv3d, which crashed image-start jobs). It does nothing on another torch
+    ROCM=0
+    if "$PREFIX/venv/bin/python" -c 'import sys, torch; sys.exit(0 if torch.version.hip else 1)' 2>/dev/null; then ROCM=1; fi
+    NODE="$PREFIX/ComfyUI/custom_nodes/studio_rocm"
+    if [ "$ROCM" = 1 ] && [ -f "$HERE/studio_rocm/__init__.py" ]; then
+      mkdir -p "$NODE"
+      cp "$HERE/studio_rocm/__init__.py" "$NODE/__init__.py.$$" && mv -f "$NODE/__init__.py.$$" "$NODE/__init__.py"
+    fi
     cd "$PREFIX/ComfyUI"
     COMMAND=("$PREFIX/venv/bin/python" main.py --listen 127.0.0.1 --port "$PORT")
     if [ "${STUDIO_AUDIO3_CALIBRATION:-0}" = 1 ]; then
@@ -82,13 +91,18 @@ case "${1:-start}" in
       COMMAND=("$PREFIX/venv/bin/python" "$HERE/../scripts/windows-comfy-calibration-launcher.py"
         --comfy "$PREFIX/ComfyUI/main.py" --gpu-limit-mb 12288 -- --listen 127.0.0.1 --port "$PORT" --disable-cuda-malloc)
     fi
-    # --use-ck-attention: ComfyUI's own flash-attention kernel, 12% faster a pass than PyTorch's on a GB10
+    # --use-ck-attention: ComfyUI's own flash-attention kernel, 12% faster a pass than PyTorch's on a GB10.
+    # It is CUDA-only: on a ROCm torch (torch.version.hip set) the default is PyTorch's SDPA instead
+    DEFAULT_ARGS="--use-ck-attention"
+    if [ "$ROCM" = 1 ]; then
+      DEFAULT_ARGS="--use-pytorch-cross-attention"
+    fi
     if [ -n "${SPARK_GOVERNOR:-}" ]; then
       # shellcheck disable=SC2086
-      exec python3 "$HERE/managed_comfy.py" run "${COMMAND[@]}" ${SPARK_COMFY_ARGS:---use-ck-attention}
+      exec python3 "$HERE/managed_comfy.py" run "${COMMAND[@]}" ${SPARK_COMFY_ARGS:-$DEFAULT_ARGS}
     fi
     # shellcheck disable=SC2086
-    nice -n 19 "${COMMAND[@]}" ${SPARK_COMFY_ARGS:---use-ck-attention} &
+    nice -n 19 "${COMMAND[@]}" ${SPARK_COMFY_ARGS:-$DEFAULT_ARGS} &
     pid=$!
     trap 'kill $pid 2>/dev/null' TERM INT
     # the guard stands beside the server until it ends (status 3: it stopped the server). It is started with the
@@ -112,6 +126,16 @@ case "${1:-start}" in
     pgrep -f "$MATCH" >/dev/null && { echo "already running"; exit 0; }
     [ -x "$PREFIX/venv/bin/python" ] && [ -f "$PREFIX/ComfyUI/main.py" ] || { echo "run oneshot-setup-spark.sh first: nothing at $PREFIX" >&2; exit 1; }
     rm -f "$COMFY_KIND"
+    # the last server's log is kept, not overwritten: comfy.log.1 is the previous run's, up to STUDIO_COMFY_LOGS (5)
+    # of them (a crash's own log survives the next job's restart; spark_generate.py also copies it aside at the crash)
+    KEEP="${STUDIO_COMFY_LOGS:-5}"
+    case "$KEEP" in ''|*[!0-9]*) KEEP=5;; esac
+    if [ "$KEEP" -ge 1 ] && [ -s "$COMFY_LOG" ]; then
+      for ((I = KEEP - 1; I >= 1; I--)); do
+        if [ -e "$COMFY_LOG.$I" ]; then mv -f "$COMFY_LOG.$I" "$COMFY_LOG.$((I + 1))"; fi
+      done
+      mv -f "$COMFY_LOG" "$COMFY_LOG.1"
+    fi
     nohup setsid bash "$0" run > "$COMFY_LOG" 2>&1 < /dev/null &
     echo "ComfyUI starting on 127.0.0.1:$PORT (log: $COMFY_LOG)";;
   *) echo "usage: comfy.sh start|stop|status" >&2; exit 2;;
