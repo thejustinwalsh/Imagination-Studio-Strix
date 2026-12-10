@@ -33,18 +33,24 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   loopback-only, never 18080 — no privileged mode, no host ROCm.
 - **Models panel** (`backends/studio/models.py`): the Studio's model trees
   (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
-  with pinned repository revisions and measured byte sizes; local presence and
-  size checking without downloading; the container's own `hf download`
-  command per tree. Licence terms are shown with each record.
+  with pinned repository revisions and measured byte sizes — a first-class
+  panel, not an informational list. **Download / Repair** fetches whatever of a
+  tree is missing on the host with Cockpit's own `hf`, into the models folder
+  the container bind-mounts (so no container needs to be running), after a
+  disk-space estimate and a confirmation that previews the exact command. Local
+  presence, size mismatches and free space are shown; licence terms with each
+  record.
 - **Catalog**: one toolbox record on the `strix-halo` platform
   (`strix-halo-studio-container`, runtime profile `amd-rocm-keep-groups`,
   experimental maturity) and a `studio` section in `models.json`. The
   catalog's import script preserves the curated studio section.
 - **Tests** (`tests/test_studio_commands.py`): exact command assertions, the
-  refusals, the model-record validation, local inventory states, and the
-  catalog loading. They run against the patched checkout, with no container
-  started (Cockpit's testing rule: runtime behaviour belongs on the remote GPU
-  systems).
+  refusals, the model-record validation, local inventory states, the host-side
+  download/repair commands, and the catalog loading. A headless panel test
+  (`tests/test_app.py`) drives the model panel under Cockpit's own Textual
+  harness to confirm the download previews and gates on the exact command. They
+  run against the patched checkout, with no container started (Cockpit's
+  testing rule: runtime behaviour belongs on the remote GPU systems).
 
 ## Install
 
@@ -81,7 +87,8 @@ not validate stops cockpit's startup with a `CatalogError`).
 
 | Level | State |
 |---|---|
-| Command builders, catalog records, model validation | tested against the pinned checkout, no container started |
+| Command builders, catalog records, model validation, download/repair commands | tested against the pinned checkout, no container started |
+| Model panel render + download confirm/repair flow | headless Textual test (`tests/test_app.py`), no container started |
 | Cockpit's own suite with the patch | run against the pinned checkout |
-| The panel running in Cockpit | not run — needs a cockpit environment |
+| The panel in a live Cockpit TUI | not run — needs a cockpit environment |
 | The container on Strix Halo hardware | not run — see docs/strix-halo-container.md, GPU validation |

@@ -265,12 +265,13 @@ checkout by its `install.sh` (never
 to an installed Cockpit). It gives the Studio a registered backend: a server
 panel (pull/start/stop/status with the generated command confirmed before it
 runs), a models panel (the Studio's model trees, pinned revisions and measured
-sizes, local inventory without downloading), and pure command builders that
+sizes, with a first-class Download / Repair that fetches what is missing on the
+host into the mounted models folder), and pure command builders that
 generate the same container command the standalone helpers do — digest-pinned
 image, 18081, the device passthrough with `keep-groups`, the four persistent
-mounts. Its command-policy and catalog tests run against the patched checkout;
-**no hardware validation has run**, and the server maturity stays
-`experimental` until it does.
+mounts. Its command-policy, catalog and headless-panel tests run against the
+patched checkout; **no hardware validation has run**, and the server maturity
+stays `experimental` until it does.
 
 The supported integration path until then is the standalone one above.
 Cockpit's existing ComfyUI panel must not be presented as Studio
