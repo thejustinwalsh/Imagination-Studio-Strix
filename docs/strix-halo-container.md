@@ -103,14 +103,12 @@ The published image is pulled **by digest**, never by an assumed `latest`. The
 digest recorded for the current build is in *Recorded image* below.
 
 ```bash
-# Recorded image
-# (filled in by the first publish; the workflow summary and
-#  container/base.env's published name carry it too)
-podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest>
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2
 ```
 
-If the package is private (it follows the public repository, so it should be
-public), authenticate without writing secrets to disk:
+The package is public (the repository is public): anonymous pulls work, no
+login needed. If a future build ships a private package, authenticate without
+writing secrets to disk:
 
 ```bash
 podman login ghcr.io   # username + a read:packages token (a classic PAT or fine-grained token)
@@ -121,7 +119,7 @@ podman login ghcr.io   # username + a read:packages token (a classic PAT or fine
 From a checkout of this repository (the helpers live in `scripts/`):
 
 ```bash
-STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest> \
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2 \
   scripts/strix-container-run.sh
 ```
 
@@ -227,7 +225,8 @@ has not run yet.
 Native Cockpit integration ships as an **experimental, version-pinned patch**
 under [integrations/cockpit/](../integrations/cockpit/) — a backend for
 [AI Toolbox Cockpit](https://github.com/kyuz0/ai-toolbox-cockpit) pinned to
-revision `4424ccf`, applied to a separate checkout by its `install.sh` (never
+revision `4424ccff6a4e0d842315723c731ce259fb883da7`, applied to a separate
+checkout by its `install.sh` (never
 to an installed Cockpit). It gives the Studio a registered backend: a server
 panel (pull/start/stop/status with the generated command confirmed before it
 runs), a models panel (the Studio's model trees, pinned revisions and measured
@@ -291,7 +290,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest>
+Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2
 ExecStart=%h/imagination-studio/scripts/strix-container-run.sh
 ExecStop=%h/.local/bin/podman-stop %h
 TimeoutStopSec=90
@@ -324,5 +323,14 @@ The digest of the image CI published from this branch, with the run that
 published it. Updated by hand from the workflow summary; the pull, run and
 rollback commands above use exactly this reference.
 
-> Not published yet — the first `workflow_dispatch` run of
-> `.github/workflows/container.yml` records it here.
+- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2`
+- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-17e5b65e1bee73948383b20f2be058b966345014`
+- **Studio commit:** `17e5b65e1bee73948383b20f2be058b966345014` (the `main` this image was built from; `io.strix.studio-ref`)
+- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:116b1fcf5263a2cf4c6ef7570964816fb43b77d23d627baad9cbfabb4240d656`)
+- **Base image:** `docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fe…` (full digest in `container/base.env`)
+- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/48608965333> — its `verify` job pulls this digest back and re-runs the smoke check on the published artifact.
+- **Package visibility:** public (anonymous pulls verified against the registry).
+
+To move to a newer build, run `.github/workflows/container.yml` (workflow_dispatch)
+from the commit whose image you want, then replace the digest above and in the
+commands with the one that run prints.

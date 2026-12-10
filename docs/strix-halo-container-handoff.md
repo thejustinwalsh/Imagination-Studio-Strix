@@ -1,6 +1,6 @@
 # Strix Halo container implementation handoff
 
-## Status — 10 December 2026 (implementation on `main`)
+## Status — 10 December 2026 (published; GPU validation open)
 
 Per the owner's instruction of 10 December 2026, the implementation now lives
 on the repository's default branch `main`: the work was merged from
@@ -11,9 +11,16 @@ workflow on the default branch, `workflow_dispatch` of
 publishes `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-<commit>`, and
 the verify job pulls the published digest back.
 
-The container path is implemented and CI-validated at the static level; the
-image has not been published yet, and no container or GPU test has run on
-hardware. What exists now:
+**The first publish completed** (run 48608965333, from `17e5b65`): the image is
+at `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9…` (full
+reference and the run link in `docs/strix-halo-container.md` "Recorded image"),
+the package is public (anonymous pulls verified against the registry), and the
+run's verify job re-ran the smoke check on the published artifact. What remains
+is the GPU validation on the target host — the only level this environment
+cannot run.
+
+The container path is implemented and CI-validated at the static and container
+levels; no container or GPU test has run on hardware. What exists now:
 
 - `container/`: the derived `Containerfile` (base pinned by digest in
   `container/base.env`, ComfyUI at the recipe's tested pin, dependency installs
@@ -37,14 +44,13 @@ hardware. What exists now:
   pull/run/update/rollback commands and the three test levels kept apart.
 - Credits: kyuz0's image and toolbox are in CREDITS.md and the page's Credits.
 
-Not done yet, in order: the first `workflow_dispatch` publish and its digest
-(recorded in `docs/strix-halo-container.md` "Recorded image"), and the GPU
-validation on the target host. The Cockpit decision is made: the native
-integration ships as an experimental, version-pinned patch under
-`integrations/cockpit/` (a registered `studio` backend for cockpit@4424ccf,
-with command-policy and catalog tests run against a separate checkout; no
-hardware validation, server maturity `experimental`). The standalone path
-remains the supported one until the GPU validation passes.
+Not done yet: the GPU validation on the target host — the only level this
+environment cannot run. The Cockpit decision is made: the native integration
+ships as an experimental, version-pinned patch under `integrations/cockpit/`
+(a registered `studio` backend for cockpit@4424ccf, proven by `git am` at the
+pinned revision plus its command-policy and catalog tests; no hardware
+validation, server maturity `experimental`). The standalone path remains the
+supported one until the GPU validation passes.
 
 The original preparation status follows.
 

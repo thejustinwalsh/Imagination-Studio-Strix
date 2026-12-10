@@ -1,0 +1,1245 @@
+From e4d641ba41681a63ef5b43126329358b3670de58 Mon Sep 17 00:00:00 2001
+From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 13:00:35 -0500
+Subject: [PATCH] Add the Imagination Studio backend (experimental)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A registered Python backend for the Imagination Studio Strix Halo container
+(thejustinwalsh/Imagination-Studio-Strix, docs/strix-halo-container.md):
+
+- backends/studio/runner.py: pure command builders — digest-pinned image
+  only (a tag-only reference is refused), the runtime profile's device
+  arguments, the four persistent mounts, one published port (18081 by
+  default, loopback), no privileged mode, no host ROCm.
+- backends/studio/model_manager.py: the Studio's model trees as pinned,
+  exact records (repository revision, measured byte sizes), local inventory
+  without downloading, and the container's own hf download command.
+- backends/studio/server.py, models.py: the server and model panels; every
+  container action shows its generated command and requires confirmation.
+- catalog: the strix-halo-studio-container toolbox record (experimental,
+  amd-rocm-keep-groups), the studio models section, the strix-halo platform
+  assignment and default, and the curated-backend preservation in the
+  catalog import script.
+- tests/test_studio_commands.py: command-policy and catalog tests, run
+  without starting a container.
+
+Experimental: no hardware validation yet. The standalone path remains the
+supported one until the container is validated on Strix Halo.
+---
+ ai_toolbox_cockpit/assets/models.json         | 177 ++++++++++++
+ ai_toolbox_cockpit/assets/toolboxes.json      |  23 +-
+ ai_toolbox_cockpit/backends/registry.py       |   3 +
+ .../backends/studio/__init__.py               |   1 +
+ .../backends/studio/model_manager.py          | 112 ++++++++
+ ai_toolbox_cockpit/backends/studio/models.py  |  90 +++++++
+ ai_toolbox_cockpit/backends/studio/runner.py  | 158 +++++++++++
+ ai_toolbox_cockpit/backends/studio/server.py  | 255 ++++++++++++++++++
+ ai_toolbox_cockpit/catalog/schema.py          |  10 +-
+ scripts/import_source_catalogs.py             |   2 +-
+ tests/test_studio_commands.py                 | 236 ++++++++++++++++
+ 11 files changed, 1063 insertions(+), 4 deletions(-)
+ create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
+ create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
+ create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
+ create mode 100644 ai_toolbox_cockpit/backends/studio/runner.py
+ create mode 100644 ai_toolbox_cockpit/backends/studio/server.py
+ create mode 100644 tests/test_studio_commands.py
+
+diff --git a/ai_toolbox_cockpit/assets/models.json b/ai_toolbox_cockpit/assets/models.json
+index 98785a4..e765013 100644
+--- a/ai_toolbox_cockpit/assets/models.json
++++ b/ai_toolbox_cockpit/assets/models.json
+@@ -9379,6 +9379,183 @@
+           "serving_context": 8192
+         }
+       ]
++    },
++    "studio": {
++      "kind": "studio_model",
++      "storage": {
++        "config_key": "data_root",
++        "default": "~/.local/share/imagination-studio-strix"
++      },
++      "models": [
++        {
++          "id": "studio-qwen-image-2-1-turbo",
++          "name": "Qwen-Image-2.1 Turbo (pictures)",
++          "repo": "Comfy-Org/Qwen-Image-2.1",
++          "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
++          "directory": "Qwen-Image-2.1-Comfy",
++          "license": "Qwen Research License (non-commercial; see the repository)",
++          "files": [
++            {
++              "path": "diffusion_models/qwen_image_2.1_turbo_bf16.safetensors",
++              "size_bytes": 14230280616
++            },
++            {
++              "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
++              "size_bytes": 9350798360
++            },
++            {
++              "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
++              "size_bytes": 675509688
++            }
++          ]
++        },
++        {
++          "id": "studio-fasth3",
++          "name": "FastH3 8-Step V2 (video with sound)",
++          "repo": "FastVideo/FastVideo-FastH3-Comfy",
++          "revision": "ec1e3aa374a91c57b0b94a1623b7e657c0498cf2",
++          "directory": "FastH3-Comfy",
++          "license": "MiniMax H3 Community License (territory limits; see the repository)",
++          "files": [
++            {
++              "path": "diffusion_models/fastvideo_fasth3_8step_v2_pruned_bf16.safetensors",
++              "size_bytes": 44079246824
++            },
++            {
++              "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
++              "size_bytes": 27141342152
++            },
++            {
++              "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
++              "size_bytes": 2811065184
++            },
++            {
++              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
++              "size_bytes": 605254808
++            }
++          ]
++        },
++        {
++          "id": "studio-minimax-music3",
++          "name": "MiniMax Music 3 (songs)",
++          "repo": "Comfy-Org/MiniMax-Music-3",
++          "revision": "9e364ccd290a401561091fb441ed19cd7de92550",
++          "directory": "MiniMax-Music3-Comfy",
++          "license": "Apache-2.0 (as tagged on Hugging Face; see the repository)",
++          "files": [
++            {
++              "path": "diffusion_models/minimax_music3_dit_fp16.safetensors",
++              "size_bytes": 4914197682
++            },
++            {
++              "path": "text_encoders/minimax_music3_text_encoder_pruned_bf16.safetensors",
++              "size_bytes": 16706629398
++            },
++            {
++              "path": "vae/minimax_music3_dav.safetensors",
++              "size_bytes": 216696128
++            }
++          ]
++        },
++        {
++          "id": "studio-drama-3",
++          "name": "Fish Audio Drama 3 (voice)",
++          "repo": "fishaudio/drama-3",
++          "revision": "78e5ab79e49aa9a25abe8799eff2c4d73a1c3216",
++          "directory": "drama-3",
++          "license": "Fish Audio Materials (see the repository LICENSE)",
++          "files": [
++            {
++              "path": "model-00001-of-00015.safetensors",
++              "size_bytes": 2862881576
++            },
++            {
++              "path": "model-00002-of-00015.safetensors",
++              "size_bytes": 2628610248
++            },
++            {
++              "path": "model-00003-of-00015.safetensors",
++              "size_bytes": 2628610224
++            },
++            {
++              "path": "model-00004-of-00015.safetensors",
++              "size_bytes": 2628611792
++            },
++            {
++              "path": "model-00005-of-00015.safetensors",
++              "size_bytes": 2641525264
++            },
++            {
++              "path": "model-00006-of-00015.safetensors",
++              "size_bytes": 2628614896
++            },
++            {
++              "path": "model-00007-of-00015.safetensors",
++              "size_bytes": 2628614880
++            },
++            {
++              "path": "model-00008-of-00015.safetensors",
++              "size_bytes": 2628614888
++            },
++            {
++              "path": "model-00009-of-00015.safetensors",
++              "size_bytes": 2641525264
++            },
++            {
++              "path": "model-00010-of-00015.safetensors",
++              "size_bytes": 2628614896
++            },
++            {
++              "path": "model-00011-of-00015.safetensors",
++              "size_bytes": 2628614880
++            },
++            {
++              "path": "model-00012-of-00015.safetensors",
++              "size_bytes": 2628614888
++            },
++            {
++              "path": "model-00013-of-00015.safetensors",
++              "size_bytes": 2641525264
++            },
++            {
++              "path": "model-00014-of-00015.safetensors",
++              "size_bytes": 3749111392
++            },
++            {
++              "path": "model-00015-of-00015.safetensors",
++              "size_bytes": 1409461016
++            },
++            {
++              "path": "model.safetensors.index.json",
++              "size_bytes": 6880196
++            },
++            {
++              "path": "config.json",
++              "size_bytes": 5534
++            },
++            {
++              "path": "codec.pth",
++              "size_bytes": 1871099728
++            },
++            {
++              "path": "chat_template.jinja",
++              "size_bytes": 7756
++            },
++            {
++              "path": "special_tokens_map.json",
++              "size_bytes": 102779
++            },
++            {
++              "path": "tokenizer.json",
++              "size_bytes": 20791070
++            },
++            {
++              "path": "tokenizer_config.json",
++              "size_bytes": 103580
++            }
++          ]
++        }
++      ]
+     }
+   }
+ }
+diff --git a/ai_toolbox_cockpit/assets/toolboxes.json b/ai_toolbox_cockpit/assets/toolboxes.json
+index 85d3b77..97c52cd 100644
+--- a/ai_toolbox_cockpit/assets/toolboxes.json
++++ b/ai_toolbox_cockpit/assets/toolboxes.json
+@@ -2389,6 +2389,23 @@
+       "backend_config": {
+         "local_image": false
+       }
++    },
++    {
++      "id": "strix-halo-studio-container",
++      "backend": "studio",
++      "name": "Imagination Studio \u00b7 Strix Halo container",
++      "container_name": "imagination-studio-strix",
++      "group": "Dev/Experimental Toolboxes",
++      "image": "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2",
++      "channel": "experimental",
++      "maturity": "experimental",
++      "description": "Imagination Studio on AMD Strix Halo: the Studio's queue, its ComfyUI lifecycle and its memory guards in a rootless Podman container on kyuz0's ROCm base image. Experimental: no GPU validation yet.",
++      "runtime_profile": "amd-rocm-keep-groups",
++      "features": {
++        "interactive": "unavailable",
++        "server": "experimental",
++        "models": "experimental"
++      }
+     }
+   ],
+   "platforms": [
+@@ -2418,7 +2435,8 @@
+         "strix-halo-loom-rocm-10-0",
+         "strix-halo-radiance-rocm-10-1",
+         "strix-vllm-amd-usb4",
+-        "strix-halo-engine-lab-rocm-10-1"
++        "strix-halo-engine-lab-rocm-10-1",
++        "strix-halo-studio-container"
+       ],
+       "defaults": {
+         "llama_cpp": "strix-halo-llama-rocm-10-0",
+@@ -2430,7 +2448,8 @@
+         "maya": "strix-halo-maya-rocm-10-0",
+         "loom": "strix-halo-loom-rocm-10-0",
+         "radiance": "strix-halo-radiance-rocm-10-1",
+-        "strix": "strix-halo-engine-lab-rocm-10-1"
++        "strix": "strix-halo-engine-lab-rocm-10-1",
++        "studio": "strix-halo-studio-container"
+       }
+     },
+     {
+diff --git a/ai_toolbox_cockpit/backends/registry.py b/ai_toolbox_cockpit/backends/registry.py
+index 9c25c86..53656ab 100644
+--- a/ai_toolbox_cockpit/backends/registry.py
++++ b/ai_toolbox_cockpit/backends/registry.py
+@@ -17,6 +17,8 @@ from .radiance.models import RadianceModelPanel
+ from .radiance.server import RadianceServerPanel
+ from .comfyui.models import ComfyUiModelPanel
+ from .comfyui.server import ComfyUiServerPanel
++from .studio.models import StudioModelPanel
++from .studio.server import StudioServerPanel
+ from .ds4.models import Ds4ModelPanel
+ from .ds4.server import Ds4ServerPanel
+ from .gufo.models import GufoModelPanel
+@@ -37,6 +39,7 @@ BACKENDS: dict[str, BackendDefinition] = {
+     "strix": BackendDefinition("strix", "Strix Halo Engine Lab", StrixServerPanel, StrixModelPanel),
+     "vllm": BackendDefinition("vllm", "vLLM", VllmServerPanel, VllmModelPanel),
+     "comfyui": BackendDefinition("comfyui", "ComfyUI", ComfyUiServerPanel, ComfyUiModelPanel),
++    "studio": BackendDefinition("studio", "Imagination Studio", StudioServerPanel, StudioModelPanel),
+     "ds4": BackendDefinition("ds4", "DwarfStar (ds4)", Ds4ServerPanel, Ds4ModelPanel),
+     "gufo": BackendDefinition("gufo", "Gufo", GufoServerPanel, GufoModelPanel),
+     "halogen": BackendDefinition("halogen", "Halogen Flash", HalogenServerPanel, HalogenModelPanel),
+diff --git a/ai_toolbox_cockpit/backends/studio/__init__.py b/ai_toolbox_cockpit/backends/studio/__init__.py
+new file mode 100644
+index 0000000..ef02689
+--- /dev/null
++++ b/ai_toolbox_cockpit/backends/studio/__init__.py
+@@ -0,0 +1 @@
++"""Imagination Studio backend: the Strix Halo container deployment."""
+diff --git a/ai_toolbox_cockpit/backends/studio/model_manager.py b/ai_toolbox_cockpit/backends/studio/model_manager.py
+new file mode 100644
+index 0000000..d462f7e
+--- /dev/null
++++ b/ai_toolbox_cockpit/backends/studio/model_manager.py
+@@ -0,0 +1,112 @@
++"""The Studio's model trees: pinned, exact, and checked without downloading.
++
++The records follow docs/rocm-setup-recipe.md (the tested ROCm install) and the
++Hugging Face repositories' trees at the pinned revisions recorded here. Sizes
++are the measured bytes of those revisions; a record whose files do not match
++on disk is reported, never silently re-downloaded. Validation mirrors the
++strix backend's model_manager: safe relative paths, immutable revisions,
++explicit files.
++"""
++
++from __future__ import annotations
++
++import re
++from dataclasses import dataclass
++from pathlib import Path, PurePosixPath
++
++_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
++_REPO = re.compile(r"[\w.-]+/[\w.-]+")
++_REVISION = re.compile(r"[0-9a-f]{40}")
++
++
++def relative_path(value: str) -> str:
++    if (not isinstance(value, str) or not value or value.startswith('-')
++            or PurePosixPath(value).is_absolute() or '..' in value.split('/')
++            or any(character in value for character in '\\:\n\r\0') or value in {'.', './'}):
++        raise ValueError('Model paths must be safe relative paths.')
++    return value
++
++
++@dataclass(frozen=True)
++class StudioModelFile:
++    path: str
++    size_bytes: int
++
++    def __post_init__(self):
++        relative_path(self.path)
++        if type(self.size_bytes) is not int or self.size_bytes <= 0:
++            raise ValueError('Every model file needs an exact positive byte size.')
++
++
++@dataclass(frozen=True)
++class StudioModel:
++    id: str
++    name: str
++    repo: str
++    revision: str
++    directory: str
++    license: str
++    files: tuple[StudioModelFile, ...]
++
++    def __post_init__(self):
++        if not _ID.fullmatch(self.id):
++            raise ValueError('Invalid model ID.')
++        if not isinstance(self.name, str) or not self.name.strip():
++            raise ValueError('Every model needs a name.')
++        if not _REPO.fullmatch(self.repo):
++            raise ValueError('Invalid Hugging Face repository.')
++        if not _REVISION.fullmatch(self.revision):
++            raise ValueError('Model trees need an immutable repository revision.')
++        relative_path(self.directory)
++        if not isinstance(self.license, str) or not self.license.strip():
++            raise ValueError('Every model record names its licence.')
++        if not self.files or len({item.path for item in self.files}) != len(self.files):
++            raise ValueError('Model trees need unique, explicit files.')
++
++    @classmethod
++    def from_entry(cls, entry: dict) -> 'StudioModel':
++        return cls(
++            entry['id'],
++            entry['name'],
++            entry['repo'],
++            entry['revision'],
++            entry['directory'],
++            entry['license'],
++            tuple(StudioModelFile(**item) for item in entry['files']),
++        )
++
++    def download_command(self, *, engine: str = 'podman', container_name: str = 'imagination-studio-strix') -> list[str]:
++        """The container's own `hf download` for this tree, at the pinned
++        revision, into the models mount. Downloading stays the operator's
++        action; the record never runs it."""
++        command = [engine, 'exec', container_name, '/opt/venv/bin/hf', 'download', self.repo,
++                   '--revision', self.revision]
++        command.extend(item.path for item in self.files)
++        command.extend(['--local-dir', f'/data/models/{self.directory}'])
++        return command
++
++
++def local_status(model: StudioModel, models_dir: Path) -> dict:
++    """Which of the tree's files sit in the models mount, and whether their
++    measured sizes match. Pure inventory: no downloads, no execution."""
++    present: list[str] = []
++    missing: list[str] = []
++    mismatched: list[str] = []
++    for item in model.files:
++        path = Path(models_dir) / model.directory / item.path
++        try:
++            size = path.stat().st_size
++        except OSError:
++            missing.append(item.path)
++            continue
++        if size != item.size_bytes:
++            mismatched.append(item.path)
++        else:
++            present.append(item.path)
++    if not missing and not mismatched:
++        state = 'installed'
++    elif present or mismatched:
++        state = 'partial'
++    else:
++        state = 'missing'
++    return {'state': state, 'present': present, 'missing': missing, 'mismatched': mismatched}
+diff --git a/ai_toolbox_cockpit/backends/studio/models.py b/ai_toolbox_cockpit/backends/studio/models.py
+new file mode 100644
+index 0000000..90d2fc1
+--- /dev/null
++++ b/ai_toolbox_cockpit/backends/studio/models.py
+@@ -0,0 +1,90 @@
++"""The Studio's model trees: what the renders need, and whether it is there.
++
++The panel lists the catalog's studio records (pinned revisions, measured byte
++sizes), checks them against the models mount without downloading anything, and
++shows the container's own `hf download` command for an operator who wants the
++tree. Licence terms are shown with each record: Qwen-Image-2.1 Turbo is
++non-commercial, FastH3 and MiniMax have their own community licences.
++"""
++
++import shlex
++from pathlib import Path
++
++from textual import on
++from textual.app import ComposeResult
++from textual.containers import Horizontal, Vertical
++from textual.widgets import Button, DataTable, Label, Static, TextArea
++
++from ai_toolbox_cockpit.backends.base import BackendModelPanel
++from ai_toolbox_cockpit.settings import get_backend_settings
++
++from .model_manager import StudioModel, local_status
++from .runner import CONTAINER_NAME, default_data_root
++
++
++class StudioModelPanel(BackendModelPanel):
++    backend_label = "Imagination Studio Models"
++
++    def __init__(self, catalog, **kwargs) -> None:
++        super().__init__(catalog, **kwargs)
++        self.platform_id = ""
++        self._models: list[StudioModel] = []
++
++    def compose(self) -> ComposeResult:
++        yield Static(
++            "The model trees the Studio renders with, pinned by repository revision with their measured "
++            "sizes. Downloads stay the operator's action: the command below uses the container's own hf, "
++            "at the pinned revision, into the models mount.",
++            classes="panel-copy",
++        )
++        with Horizontal(classes="inline-row"):
++            yield Label("Data root", id="studio-models-root-label", classes="inline-label")
++            yield Button("Refresh", id="studio-models-refresh")
++        yield Static("", id="studio-models-storage", classes="storage-copy")
++        with Vertical(classes="model-zone"):
++            yield Label("Model trees", classes="zone-title")
++            yield DataTable(id="studio-models", cursor_type="row", zebra_stripes=True)
++        with Vertical(classes="model-zone"):
++            yield Label("Download commands", classes="zone-title")
++            yield TextArea(id="studio-models-commands", read_only=True)
++
++    def on_mount(self) -> None:
++        table = self.query_one("#studio-models", DataTable)
++        table.add_columns("Model", "Repository @ revision", "Directory", "Files", "Local state", "Licence")
++        self.query_one("#studio-models-storage", Static).update(f"Data root: {self.data_root()}")
++        self.refresh_models()
++
++    def refresh_inventory(self) -> None:
++        self.refresh_models()
++
++    def set_platform(self, platform_id: str) -> None:
++        self.platform_id = platform_id
++
++    def data_root(self) -> Path:
++        settings = get_backend_settings("studio")
++        return Path(str(settings.get("data_root", default_data_root().data_root))).expanduser()
++
++    def refresh_models(self) -> None:
++        table = self.query_one("#studio-models", DataTable)
++        table.clear()
++        self._models = [StudioModel.from_entry(entry) for entry in self.catalog.entries]
++        models_dir = self.data_root() / "models"
++        commands: list[str] = []
++        for model in self._models:
++            status = local_status(model, models_dir)
++            table.add_row(
++                model.name,
++                f"{model.repo} @ {model.revision[:7]}",
++                model.directory,
++                str(len(model.files)),
++                status["state"] + ("" if status["state"] == "installed" else
++                                   f" ({len(status['missing'])} missing, {len(status['mismatched'])} size mismatch)"),
++                model.license,
++            )
++            commands.append(shlex.join(model.download_command(engine="podman", container_name=CONTAINER_NAME)))
++        self.query_one("#studio-models-commands", TextArea).load_text("\n\n".join(commands))
++
++    @on(Button.Pressed, "#studio-models-refresh")
++    def refresh_pressed(self) -> None:
++        self.refresh_models()
++        self.notify("Model inventory refreshed.", severity="information")
+diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
+new file mode 100644
+index 0000000..337c87a
+--- /dev/null
++++ b/ai_toolbox_cockpit/backends/studio/runner.py
+@@ -0,0 +1,158 @@
++"""Pure command builders for the Imagination Studio Strix Halo container.
++
++The container is the deployment docs/strix-halo-container.md describes in
++thejustinwalsh/Imagination-Studio-Strix: the Studio's queue, its ComfyUI
++lifecycle and its memory guards inside a rootless Podman container on the
++ROCm base image. These builders generate the engine commands; nothing here
++runs a container, and the commands are asserted exactly by
++tests/test_studio_commands.py (Cockpit's command-policy pattern).
++
++Policy, from the container repository's handoff document:
++
++- the image reference is digest-pinned; a tag-only reference is refused, so an
++  update or a rollback is always a recorded, exact image,
++- the GPU reaches the container through /dev/kfd and /dev/dri only — the
++  runtime profile's engine args carry them (amd-rocm-keep-groups keeps the
++  host user's supplementary groups for rootless Podman with crun); no
++  privileged mode, no host ROCm mounts,
++- port 18081 is the Studio's; 18080 belongs to another service on the target
++  machine and is never the default here,
++- the four persistent folders (models, Hugging Face cache, Studio home,
++  runtime prefix) are bind mounts under one host data root.
++"""
++
++from __future__ import annotations
++
++import re
++from dataclasses import dataclass
++from pathlib import Path
++
++# The published image. Digest-pinned: the value the Studio repository's
++# docs/strix-halo-container.md records for the current build.
++DEFAULT_IMAGE = "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c42391626506df8177d0b383a346c515619451cb858b31ca3ab2"
++
++DEFAULT_HOST_PORT = 18081  # 18080 is another service on the target machine
++CONTAINER_PORT = 7870
++CONTAINER_NAME = "imagination-studio-strix"
++STUDIO_COMMAND = "imagination-studio"  # the image's explicit Studio command
++DATA_FOLDERS = ("models", "hf-cache", "studio", "prefix")
++PUBLISH_MODES = frozenset({"loopback", "lan"})
++SUPPORTED_ENGINES = frozenset({"podman", "docker"})
++
++_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
++_IMAGE_PIN = re.compile(r"^(?:docker\.io|ghcr\.io)/[\w./-]+@sha256:[0-9a-f]{64}$")
++
++
++@dataclass(frozen=True)
++class StudioPaths:
++    """The host data root; the four persistent folders live under it."""
++
++    data_root: Path
++
++    def folder(self, name: str) -> Path:
++        return self.data_root / name
++
++
++def default_data_root() -> StudioPaths:
++    return StudioPaths(Path("~/.local/share/imagination-studio-strix").expanduser())
++
++
++def _engine(engine: str) -> str:
++    if engine not in SUPPORTED_ENGINES:
++        raise ValueError(f"Unsupported container engine {engine!r}: use podman or docker.")
++    return engine
++
++
++def _image(image: str) -> str:
++    if not _IMAGE_PIN.match(image):
++        raise ValueError(
++            "The Studio image must be a digest-pinned reference "
++            "(ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:...): "
++            "an update or a rollback is always a recorded, exact image."
++        )
++    return image
++
++
++def _host_port(host_port: int) -> int:
++    if not isinstance(host_port, int) or not 1 <= host_port <= 65535:
++        raise ValueError("The host port must be a number between 1 and 65535.")
++    return host_port
++
++
++def _publish(publish: str) -> str:
++    if publish not in PUBLISH_MODES:
++        raise ValueError(f"Unsupported publish mode {publish!r}: use loopback or lan.")
++    return publish
++
++
++def _name(name: str) -> str:
++    if not isinstance(name, str) or not _NAME.fullmatch(name):
++        raise ValueError(f"Invalid container name {name!r}.")
++    return name
++
++
++def _safe_root(data_root: Path) -> Path:
++    path = Path(data_root).expanduser()
++    if any(character in str(path) for character in ":\n\r\0"):
++        raise ValueError("The data root cannot contain colons or control characters.")
++    return path
++
++
++def build_pull_cmd(*, engine: str, image: str = DEFAULT_IMAGE) -> list[str]:
++    """Pull the digest-pinned Studio image."""
++    _engine(engine)
++    _image(image)
++    return [engine, "pull", image]
++
++
++def build_run_cmd(
++    *,
++    engine: str,
++    image: str = DEFAULT_IMAGE,
++    paths: StudioPaths,
++    host_port: int = DEFAULT_HOST_PORT,
++    publish: str = "loopback",
++    name: str = CONTAINER_NAME,
++    detach: bool = True,
++    engine_args: tuple[str, ...] | list[str] = (),
++) -> list[str]:
++    """Run the Studio container: devices from the runtime profile, the four
++    persistent mounts, one published port, the explicit Studio command.
++
++    `engine_args` carries the toolbox's runtime profile (for the strix-halo
++    platform, amd-rocm-keep-groups: /dev/dri, /dev/kfd, --group-add
++    keep-groups, seccomp). No privileged mode is ever added here.
++    """
++    _engine(engine)
++    _image(image)
++    _host_port(host_port)
++    _publish(publish)
++    _name(name)
++    root = _safe_root(paths.data_root)
++
++    command: list[str] = [engine, "run"]
++    if detach:
++        command.append("--detach")
++    command.extend(["--name", name])
++    command.extend(engine_args)
++    command.extend(["--stop-timeout", "60"])
++    for folder in DATA_FOLDERS:
++        command.extend(["--volume", f"{root / folder}:/data/{folder}:z"])
++    bind = "127.0.0.1" if publish == "loopback" else "0.0.0.0"
++    command.extend(["--publish", f"{bind}:{host_port}:{CONTAINER_PORT}"])
++    command.extend([image, STUDIO_COMMAND])
++    return command
++
++
++def build_stop_cmd(*, engine: str, name: str = CONTAINER_NAME) -> list[str]:
++    """Stop the Studio container (its server stops the session's ComfyUI)."""
++    _engine(engine)
++    _name(name)
++    return [engine, "stop", name]
++
++
++def build_status_cmd(*, engine: str, name: str = CONTAINER_NAME) -> list[str]:
++    """Read the container's state (empty output when it does not exist)."""
++    _engine(engine)
++    _name(name)
++    return [engine, "ps", "--filter", f"name={name}", "--format", "{{.State.Status}}"]
+diff --git a/ai_toolbox_cockpit/backends/studio/server.py b/ai_toolbox_cockpit/backends/studio/server.py
+new file mode 100644
+index 0000000..d46a747
+--- /dev/null
++++ b/ai_toolbox_cockpit/backends/studio/server.py
+@@ -0,0 +1,255 @@
++"""Imagination Studio server UI: the Strix Halo container, start to stop.
++
++The panel owns the container's lifecycle only — pull, run, stop, status — with
++the generated command shown and confirmed before anything runs
++(Cockpit's operation boundary). The Studio inside the container keeps its own
++queue, memory guards and access key; this panel never touches them directly.
++
++Experimental until the container is validated on real Strix Halo hardware:
++the commands are pure builders tested in tests/test_studio_commands.py, the
++runtime behaviour is verified on the target machine, not here.
++"""
++
++import shlex
++import subprocess
++from pathlib import Path
++
++from textual import on
++from textual.app import ComposeResult
++from textual.containers import Horizontal, Vertical, VerticalScroll
++from textual.widgets import Button, Input, Label, Static
++
++from ai_toolbox_cockpit.backends.base import BackendServerPanel
++from ai_toolbox_cockpit.runtime.engines import detect_container_engines
++from ai_toolbox_cockpit.settings import get_backend_settings, load_default_toolbox, save_backend_settings
++from ai_toolbox_cockpit.widgets import ConfirmModal, SearchableSelect
++
++from .runner import (
++    DEFAULT_HOST_PORT,
++    DATA_FOLDERS,
++    StudioPaths,
++    build_pull_cmd,
++    build_run_cmd,
++    build_status_cmd,
++    build_stop_cmd,
++    default_data_root,
++)
++
++
++class StudioServerPanel(BackendServerPanel):
++    backend_label = "Imagination Studio Server"
++    support_state = "Experimental"
++    summary = ("The Studio's queue, its ComfyUI lifecycle and its memory guards, "
++               "in a rootless Podman container on the ROCm base image.")
++    next_gate = ("One small render through the Studio's job queue on a Strix Halo "
++                 "host, after the device and GPU checks (imagination-studio-gpu-check).")
++
++    def __init__(self, **kwargs) -> None:
++        super().__init__(**kwargs)
++        self.platform_id = ""
++        self._pending_command: list[str] = []
++        self._pending_action = ""
++
++    def compose(self) -> ComposeResult:
++        with VerticalScroll():
++            yield Label(self.backend_label, classes="panel-title")
++            yield Static(self.summary, classes="panel-copy")
++            yield Static(f"Status: {self.support_state} — {self.next_gate}", classes="support-state")
++            with Horizontal(classes="inline-row"):
++                yield Label("Engine", id="studio-engine-label", classes="inline-label")
++                yield SearchableSelect("Select Podman or Docker", id="studio-engine")
++            with Horizontal(classes="inline-row"):
++                yield Label("Image", id="studio-image-label", classes="inline-label")
++                yield SearchableSelect("Search Studio images", id="studio-image")
++            with Horizontal(classes="compact-fields"):
++                with Vertical(classes="compact-field"):
++                    yield Label("Host port", id="studio-port-label", classes="field-label")
++                    yield Input(value=str(DEFAULT_HOST_PORT), placeholder="Host port", id="studio-port")
++                with Vertical(classes="compact-field"):
++                    yield Label("Publish", id="studio-publish-label", classes="field-label")
++                    yield SearchableSelect("Loopback only, or the LAN", id="studio-publish")
++            with Horizontal(classes="inline-row"):
++                yield Label("Data root", id="studio-data-root-label", classes="inline-label")
++                yield Input(placeholder="Data root", id="studio-data-root")
++            yield Static(
++                "The data root holds models/, hf-cache/, studio/ (projects, renders, the access key) "
++                "and prefix/ (the seeded ComfyUI, logs, caches). Port 18080 belongs to another service "
++                "on the target machine and is never used.",
++                classes="panel-copy",
++            )
++            with Horizontal(classes="action-row"):
++                yield Button("Save Paths", id="studio-save-paths")
++                yield Button("Pull Image", id="studio-pull")
++                yield Button("Start Studio", id="studio-start", variant="primary")
++                yield Button("Stop Studio", id="studio-stop")
++                yield Button("Check Status", id="studio-status")
++
++    def on_mount(self) -> None:
++        self.platform_id = self.app.active_platform_id
++        engines = [(engine.value, engine.value) for engine in detect_container_engines()]
++        select = self.query_one("#studio-engine", SearchableSelect)
++        select.set_options(engines)
++        if engines:
++            select.value = engines[0][1]
++        publish = self.query_one("#studio-publish", SearchableSelect)
++        publish.set_options([("Loopback only (127.0.0.1)", "loopback"), ("LAN (0.0.0.0)", "lan")])
++        publish.value = "loopback"
++        settings = get_backend_settings("studio")
++        self.query_one("#studio-data-root", Input).value = str(
++            settings.get("data_root", default_data_root().data_root))
++        self.refresh_platform(self.platform_id)
++
++    def set_platform(self, platform_id: str) -> None:
++        self.platform_id = platform_id
++        if self.is_mounted:
++            self.refresh_platform(platform_id)
++
++    def refresh_platform(self, platform_id: str) -> None:
++        toolboxes = [
++            toolbox
++            for toolbox in self.app.toolbox_catalog.platform_toolboxes(platform_id)
++            if toolbox.backend == "studio" and toolbox.feature_state("server") != "unavailable"
++        ]
++        select = self.query_one("#studio-image", SearchableSelect)
++        select.set_options([
++            (
++                f"{toolbox.name} — {toolbox.image}",
++                toolbox.id,
++            )
++            for toolbox in toolboxes
++        ])
++        default = load_default_toolbox(
++            "studio", platform_id,
++            self.app.toolbox_catalog.platform(platform_id).defaults.get("studio", ""),
++        )
++        select.value = default if default in {toolbox.id for toolbox in toolboxes} else (toolboxes[0].id if toolboxes else "")
++
++    def paths(self) -> StudioPaths:
++        return StudioPaths(Path(self.query_one("#studio-data-root", Input).value).expanduser())
++
++    def _create_folders(self, root) -> None:
++        for folder in DATA_FOLDERS:
++            (root / folder).mkdir(parents=True, exist_ok=True)
++
++    @on(Button.Pressed, "#studio-save-paths")
++    def save_paths_pressed(self) -> None:
++        try:
++            root = self.paths().data_root
++            self._create_folders(root)
++        except (OSError, ValueError) as error:
++            self.notify(f"Could not create the Studio data folders: {error}", severity="error")
++            return
++        saved = save_backend_settings("studio", {"data_root": str(root)})
++        self.notify("Studio data root saved." if saved else "Could not save the Studio data root.",
++                    severity="information" if saved else "error")
++
++    def _confirm(self, action: str, command: list[str], confirmed) -> None:
++        self._pending_command = command
++        self._pending_action = action
++        self.app.push_screen(
++            ConfirmModal(
++                f"{action}?\n\n{shlex.join(command)}",
++                yes_text=action.split()[0].capitalize(),
++                copy_text=shlex.join(command),
++            ),
++            lambda answer: self._run_confirmed(answer, confirmed),
++        )
++
++    def _run_confirmed(self, confirmed: bool, runner) -> None:
++        if not confirmed:
++            return
++        with self.app.suspend():
++            runner(self._pending_command)
++
++    @on(Button.Pressed, "#studio-pull")
++    def pull_pressed(self) -> None:
++        image = self._selected_image()
++        engine = self.query_one("#studio-engine", SearchableSelect).value
++        if not image or not engine:
++            self.notify("Select an engine and a Studio image.", severity="error")
++            return
++        try:
++            command = build_pull_cmd(engine=engine, image=image)
++        except ValueError as error:
++            self.notify(str(error), severity="error")
++            return
++        self._confirm("Pull image", command, self._run_pull)
++
++    def _run_pull(self, command: list[str]) -> None:
++        done = subprocess.run(command, capture_output=True, text=True)
++        if done.returncode == 0:
++            self.notify("Studio image pulled.", severity="information")
++        else:
++            self.notify(f"Pull failed: {(done.stderr or done.stdout).strip()[-400:]}", severity="error")
++
++    @on(Button.Pressed, "#studio-start")
++    def start_pressed(self) -> None:
++        image = self._selected_image()
++        engine = self.query_one("#studio-engine", SearchableSelect).value
++        toolbox_id = self.query_one("#studio-image", SearchableSelect).value
++        if not image or not engine or toolbox_id not in self.app.toolbox_catalog.toolboxes:
++            self.notify("Select an engine and a Studio image.", severity="error")
++            return
++        try:
++            host_port = int(self.query_one("#studio-port", Input).value)
++            publish = self.query_one("#studio-publish", SearchableSelect).value
++            paths = self.paths()
++            self._create_folders(paths.data_root)
++        except (ValueError, OSError) as error:
++            self.notify(f"Invalid Studio setting: {error}", severity="error")
++            return
++        toolbox = self.app.toolbox_catalog.toolboxes[toolbox_id]
++        profile = self.app.toolbox_catalog.runtime_profiles[toolbox.runtime_profile]
++        try:
++            command = build_run_cmd(
++                engine=engine,
++                image=toolbox.image,
++                paths=paths,
++                host_port=host_port,
++                publish=publish,
++                engine_args=list(profile.engine_args),
++            )
++        except ValueError as error:
++            self.notify(str(error), severity="error")
++            return
++        self._confirm("Start Studio", command, self._run_start)
++
++    def _run_start(self, command: list[str]) -> None:
++        done = subprocess.run(command, capture_output=True, text=True)
++        if done.returncode == 0:
++            self.notify("Studio started; open it at the published port (the access key is in the data root's studio/).",
++                        severity="information")
++        else:
++            self.notify(f"Start failed: {(done.stderr or done.stdout).strip()[-400:]}", severity="error")
++
++    @on(Button.Pressed, "#studio-stop")
++    def stop_pressed(self) -> None:
++        engine = self.query_one("#studio-engine", SearchableSelect).value
++        if not engine:
++            self.notify("Select an engine.", severity="error")
++            return
++        self._confirm("Stop Studio", build_stop_cmd(engine=engine), self._run_stop)
++
++    def _run_stop(self, command: list[str]) -> None:
++        done = subprocess.run(command, capture_output=True, text=True)
++        if done.returncode == 0:
++            self.notify("Studio stopped (its server stops the session's ComfyUI).", severity="information")
++        else:
++            self.notify(f"Stop failed: {(done.stderr or done.stdout).strip()[-400:]}", severity="error")
++
++    @on(Button.Pressed, "#studio-status")
++    def status_pressed(self) -> None:
++        engine = self.query_one("#studio-engine", SearchableSelect).value
++        if not engine:
++            self.notify("Select an engine.", severity="error")
++            return
++        command = build_status_cmd(engine=engine)
++        with self.app.suspend():
++            done = subprocess.run(command, capture_output=True, text=True)
++        state = (done.stdout or "").strip() or "not running"
++        self.notify(f"Studio container: {state}", severity="information")
++
++    def _selected_image(self) -> str:
++        toolbox_id = self.query_one("#studio-image", SearchableSelect).value
++        toolbox = self.app.toolbox_catalog.toolboxes.get(toolbox_id)
++        return toolbox.image if toolbox else ""
+diff --git a/ai_toolbox_cockpit/catalog/schema.py b/ai_toolbox_cockpit/catalog/schema.py
+index f902f94..59b8d7d 100644
+--- a/ai_toolbox_cockpit/catalog/schema.py
++++ b/ai_toolbox_cockpit/catalog/schema.py
+@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
+ from typing import Any
+ 
+ 
+-BACKEND_IDS = frozenset({"loom", "maya", "llama_cpp", "vllm", "comfyui", "ds4", "gufo", "halogen", "r9v", "radiance", "strata", "affinity", "hipfire", "strix"})
++BACKEND_IDS = frozenset({"loom", "maya", "llama_cpp", "vllm", "comfyui", "ds4", "gufo", "halogen", "r9v", "radiance", "strata", "affinity", "hipfire", "strix", "studio"})
+ FEATURE_STATES = frozenset({"supported", "experimental", "unavailable"})
+ FEATURE_IDS = frozenset({"interactive", "models", "server"})
+ CHANNELS = frozenset({"stable", "development", "experimental"})
+@@ -26,6 +26,7 @@ MODEL_KINDS = {
+     "gufo": "gguf_bundle",
+     "vllm": "hf_repository",
+     "comfyui": "workflow_bundle",
++    "studio": "studio_model",
+ }
+ 
+ 
+@@ -80,6 +81,13 @@ def _validate_model_entry(backend_id: str, entry: dict[str, Any], context: str)
+         except (KeyError, TypeError, ValueError) as error:
+             raise CatalogError(f"{context}: {error}") from error
+         return
++    if backend_id == "studio":
++        from ai_toolbox_cockpit.backends.studio.model_manager import StudioModel
++        try:
++            StudioModel.from_entry(entry)
++        except (KeyError, TypeError, ValueError) as error:
++            raise CatalogError(f"{context}: {error}") from error
++        return
+     if backend_id == "loom":
+         from ai_toolbox_cockpit.backends.loom.model_manager import LoomModel
+         try:
+diff --git a/scripts/import_source_catalogs.py b/scripts/import_source_catalogs.py
+index a49f10d..8da573d 100644
+--- a/scripts/import_source_catalogs.py
++++ b/scripts/import_source_catalogs.py
+@@ -114,7 +114,7 @@ def main() -> None:
+     # imported from one of the source files above.
+     shipped_models = Path(__file__).resolve().parents[1] / "ai_toolbox_cockpit/assets/models.json"
+     shipped = load_json(shipped_models)["backends"]
+-    for backend in ("loom", "gufo", "halogen", "r9v", "radiance", "strata", "affinity", "hipfire", "maya", "strix"):
++    for backend in ("loom", "gufo", "halogen", "r9v", "radiance", "strata", "affinity", "hipfire", "maya", "strix", "studio"):
+         output["backends"][backend] = shipped[backend]
+     # Native USB4 checkpoints are curated here, not in the generic toolbox table.
+     curated = [entry for entry in shipped["vllm"]["models"]
+diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
+new file mode 100644
+index 0000000..14cabe5
+--- /dev/null
++++ b/tests/test_studio_commands.py
+@@ -0,0 +1,236 @@
++"""Command-policy tests for the Imagination Studio backend.
++
++The container commands are asserted exactly — flags, mounts, ports, the
++digest pin, the refusals — without executing a container (Cockpit's
++command-policy pattern, docs/ARCHITECTURE.md "Adding a backend" step 6). The
++catalog records are checked against the shipped JSON: the studio section, the
++toolbox record and the platform assignment must load together.
++"""
++
++import re
++
++import pytest
++
++from ai_toolbox_cockpit.backends.studio.model_manager import (
++    StudioModel,
++    StudioModelFile,
++    local_status,
++)
++from ai_toolbox_cockpit.backends.studio.runner import (
++    CONTAINER_NAME,
++    CONTAINER_PORT,
++    DATA_FOLDERS,
++    DEFAULT_HOST_PORT,
++    DEFAULT_IMAGE,
++    StudioPaths,
++    build_pull_cmd,
++    build_run_cmd,
++    build_status_cmd,
++    build_stop_cmd,
++    default_data_root,
++)
++from ai_toolbox_cockpit.catalog.loader import load_model_catalog, load_toolbox_catalog
++
++# The amd-rocm-keep-groups runtime profile of the strix-halo platform: the
++# devices, the supplementary groups rootless Podman needs, seccomp.
++PROFILE_ARGS = [
++    "--device", "/dev/dri",
++    "--device", "/dev/kfd",
++    "--group-add", "keep-groups",
++    "--security-opt", "seccomp=unconfined",
++]
++
++
++def test_default_image_is_digest_pinned():
++    assert re.fullmatch(r"ghcr\.io/thejustinwalsh/imagination-studio-strix@sha256:[0-9a-f]{64}",
++                        DEFAULT_IMAGE), DEFAULT_IMAGE
++
++
++def test_pull_command():
++    assert build_pull_cmd(engine="podman") == ["podman", "pull", DEFAULT_IMAGE]
++    with pytest.raises(ValueError):
++        build_pull_cmd(engine="docker", image="ghcr.io/thejustinwalsh/imagination-studio-strix:latest")
++    with pytest.raises(ValueError):
++        build_pull_cmd(engine="runc")
++
++
++def test_run_command_is_exact(tmp_path):
++    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), engine_args=PROFILE_ARGS)
++    root = str(tmp_path)
++    assert command == [
++        "podman", "run", "--detach",
++        "--name", CONTAINER_NAME,
++        *PROFILE_ARGS,
++        "--stop-timeout", "60",
++        "--volume", f"{root}/models:/data/models:z",
++        "--volume", f"{root}/hf-cache:/data/hf-cache:z",
++        "--volume", f"{root}/studio:/data/studio:z",
++        "--volume", f"{root}/prefix:/data/prefix:z",
++        "--publish", f"127.0.0.1:{DEFAULT_HOST_PORT}:{CONTAINER_PORT}",
++        DEFAULT_IMAGE,
++        "imagination-studio",
++    ]
++
++
++def test_run_command_never_runs_privileged_or_on_the_host_network(tmp_path):
++    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), engine_args=PROFILE_ARGS)
++    assert "--privileged" not in command
++    assert "--network" not in command
++    # No host ROCm: the image carries its own.
++    assert not any("/opt/rocm" in arg for arg in command)
++    # Every device is a /dev node passed through.
++    for index, arg in enumerate(command):
++        if arg == "--device":
++            assert command[index + 1] in {"/dev/kfd", "/dev/dri"}
++
++
++def test_run_command_lan_publish_and_a_configured_port(tmp_path):
++    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path),
++                            host_port=19090, publish="lan", engine_args=PROFILE_ARGS)
++    publish = command[command.index("--publish") + 1]
++    assert publish == f"0.0.0.0:19090:{CONTAINER_PORT}"
++
++
++def test_run_command_foreground_without_detach(tmp_path):
++    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), detach=False,
++                            engine_args=PROFILE_ARGS)
++    assert "--detach" not in command
++
++
++def test_run_command_refuses_bad_inputs(tmp_path):
++    with pytest.raises(ValueError):  # a tag-only reference is not a recorded image
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path),
++                      image="ghcr.io/thejustinwalsh/imagination-studio-strix:latest")
++    with pytest.raises(ValueError):
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), host_port=0)
++    with pytest.raises(ValueError):
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), host_port=70000)
++    with pytest.raises(ValueError):
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), publish="everywhere")
++    with pytest.raises(ValueError):
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path / "a:b"))  # colons break mounts
++    with pytest.raises(ValueError):
++        build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), name="bad name;")
++
++
++def test_stop_and_status_commands():
++    assert build_stop_cmd(engine="podman") == ["podman", "stop", CONTAINER_NAME]
++    assert build_status_cmd(engine="podman") == [
++        "podman", "ps", "--filter", f"name={CONTAINER_NAME}", "--format", "{{.State.Status}}",
++    ]
++    with pytest.raises(ValueError):
++        build_stop_cmd(engine="podman", name="")
++
++
++def test_default_data_root_is_the_run_helper_root():
++    assert default_data_root().data_root.name == "imagination-studio-strix"
++    assert str(default_data_root().data_root).startswith(str(default_data_root().data_root.parent.parent))
++
++
++def _entry(**overrides):
++    entry = {
++        "id": "studio-test",
++        "name": "Test tree",
++        "repo": "example/test-repo",
++        "revision": "a" * 40,
++        "directory": "Test-Comfy",
++        "license": "MIT (example)",
++        "files": [{"path": "diffusion_models/test.safetensors", "size_bytes": 10}],
++    }
++    entry.update(overrides)
++    return entry
++
++
++def test_model_entry_validation():
++    model = StudioModel.from_entry(_entry())
++    assert model.id == "studio-test"
++    with pytest.raises(ValueError):  # not an immutable revision
++        StudioModel.from_entry(_entry(revision="main"))
++    with pytest.raises(ValueError):  # not a repository
++        StudioModel.from_entry(_entry(repo="just-a-name"))
++    with pytest.raises(ValueError):  # no files
++        StudioModel.from_entry(_entry(files=[]))
++    with pytest.raises(ValueError):  # duplicate files
++        StudioModel.from_entry(_entry(files=[{"path": "a", "size_bytes": 1}, {"path": "a", "size_bytes": 2}]))
++    with pytest.raises(ValueError):  # no licence named
++        StudioModel.from_entry(_entry(license=""))
++    with pytest.raises(ValueError):  # unsafe path
++        StudioModel.from_entry(_entry(files=[{"path": "../escape", "size_bytes": 1}]))
++    with pytest.raises(ValueError):  # size must be an exact positive integer
++        StudioModelFile(path="a", size_bytes=0)
++
++
++def test_local_status(tmp_path):
++    model = StudioModel.from_entry(_entry(files=[
++        {"path": "a.safetensors", "size_bytes": 10},
++        {"path": "b.safetensors", "size_bytes": 20},
++        {"path": "c.safetensors", "size_bytes": 30},
++    ]))
++    models_dir = tmp_path / "models"
++    (models_dir / "Test-Comfy").mkdir(parents=True)
++    status = local_status(model, models_dir)
++    assert status["state"] == "missing" and status["missing"] == ["a.safetensors", "b.safetensors", "c.safetensors"]
++    (models_dir / "Test-Comfy" / "a.safetensors").write_bytes(b"0" * 10)
++    status = local_status(model, models_dir)
++    assert status["state"] == "partial" and status["present"] == ["a.safetensors"]
++    (models_dir / "Test-Comfy" / "b.safetensors").write_bytes(b"0" * 20)
++    (models_dir / "Test-Comfy" / "c.safetensors").write_bytes(b"0" * 31)  # wrong size
++    status = local_status(model, models_dir)
++    assert status["state"] == "partial" and status["mismatched"] == ["c.safetensors"]
++    (models_dir / "Test-Comfy" / "c.safetensors").write_bytes(b"0" * 30)
++    assert local_status(model, models_dir)["state"] == "installed"
++
++
++def test_download_command_is_the_containers_own_hf_at_the_pinned_revision():
++    model = StudioModel.from_entry(_entry(files=[{"path": "a.safetensors", "size_bytes": 10}]))
++    command = model.download_command()
++    assert command[:6] == ["podman", "exec", CONTAINER_NAME, "/opt/venv/bin/hf", "download", "example/test-repo"]
++    assert command[command.index("--revision") + 1] == "a" * 40
++    assert command[command.index("--local-dir") + 1] == "/data/models/Test-Comfy"
++    assert "a.safetensors" in command
++
++
++# --- the shipped catalog ----------------------------------------------------
++
++def test_catalogs_load_with_the_studio_records():
++    toolboxes = load_toolbox_catalog()
++    models = load_model_catalog()
++
++    record = toolboxes.toolboxes["strix-halo-studio-container"]
++    assert record.backend == "studio"
++    assert record.container_name == CONTAINER_NAME
++    assert record.image == DEFAULT_IMAGE  # one reference, in one place
++    assert record.feature_state("server") == "experimental"
++    assert record.feature_state("interactive") == "unavailable"
++    assert record.runtime_profile == "amd-rocm-keep-groups"
++
++    platform = toolboxes.platform("strix-halo")
++    assert "strix-halo-studio-container" in platform.toolbox_ids
++    assert platform.defaults["studio"] == "strix-halo-studio-container"
++
++    section = models.backends["studio"]
++    assert section.kind == "studio_model"
++    assert section.storage["config_key"] == "data_root"
++    ids = {entry["id"] for entry in section.entries}
++    assert ids == {"studio-qwen-image-2-1-turbo", "studio-fasth3", "studio-minimax-music3", "studio-drama-3"}
++    # Every record parses under the backend's own validation.
++    for entry in section.entries:
++        StudioModel.from_entry(entry)
++
++
++def test_shipped_records_use_measured_sizes_and_pinned_revisions():
++    models = load_model_catalog()
++    for entry in models.backends["studio"].entries:
++        model = StudioModel.from_entry(entry)
++        assert re.fullmatch(r"[0-9a-f]{40}", model.revision)
++        for item in model.files:
++            assert item.size_bytes > 0
++        # The recipe's measured trees: the picture and video models' file
++        # sizes are the bytes docs/rocm-setup-recipe.md recorded.
++    qwen = next(StudioModel.from_entry(e) for e in models.backends["studio"].entries
++                if e["id"] == "studio-qwen-image-2-1-turbo")
++    assert {item.path: item.size_bytes for item in qwen.files} == {
++        "diffusion_models/qwen_image_2.1_turbo_bf16.safetensors": 14230280616,
++        "text_encoders/qwen3vl_8b_int8_convrot.safetensors": 9350798360,
++        "vae/qwen_image_2.1_vae_bf16.safetensors": 675509688,
++    }
+-- 
+2.54.0
+

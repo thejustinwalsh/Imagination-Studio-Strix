@@ -1,0 +1,87 @@
+# Imagination Studio in AI Toolbox Cockpit — experimental backend patch
+
+A version-pinned patch that adds an **Imagination Studio** backend to
+[AI Toolbox Cockpit](https://github.com/kyuz0/ai-toolbox-cockpit), pinned to
+cockpit revision `4424ccff6a4e0d842315723c731ce259fb883da7`.
+
+**Status: experimental.** The backend has never run on hardware: its command
+builders and catalog records are tested (below), its runtime behaviour is not.
+The supported integration path until then is the standalone container path in
+[docs/strix-halo-container.md](../../docs/strix-halo-container.md). Do not
+present Cockpit's existing ComfyUI panel as Studio integration: it launches an
+independent server and bypasses the Studio's scheduling, queue and memory
+guards.
+
+## Why a patch
+
+Cockpit's [architecture contract](https://github.com/kyuz0/ai-toolbox-cockpit/blob/4424ccff6a4e0d842315723c731ce259fb883da7/docs/ARCHITECTURE.md)
+requires a registered Python backend — backend-owned panels, a pure command
+builder, schema and catalog records, command-policy tests — and documents no
+hook for an external executable. There is no way to add the Studio without
+changing cockpit's source, so the change ships as a reviewable patch applied
+to a separate cockpit checkout. It never touches an installed Cockpit.
+
+## What the backend does
+
+- **Server panel** (`backends/studio/server.py`): pull / start / stop / status
+  for the Studio container. Every action shows the generated command and
+  requires confirmation (Cockpit's operation boundary). The commands come from
+  a pure builder (`backends/studio/runner.py`): digest-pinned image only (a
+  tag-only reference is refused), `/dev/kfd` + `/dev/dri` from the runtime
+  profile with `--group-add keep-groups`, the four persistent mounts (models,
+  hf-cache, studio, prefix), one published port — **18081** by default,
+  loopback-only, never 18080 — no privileged mode, no host ROCm.
+- **Models panel** (`backends/studio/models.py`): the Studio's model trees
+  (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
+  with pinned repository revisions and measured byte sizes; local presence and
+  size checking without downloading; the container's own `hf download`
+  command per tree. Licence terms are shown with each record.
+- **Catalog**: one toolbox record on the `strix-halo` platform
+  (`strix-halo-studio-container`, runtime profile `amd-rocm-keep-groups`,
+  experimental maturity) and a `studio` section in `models.json`. The
+  catalog's import script preserves the curated studio section.
+- **Tests** (`tests/test_studio_commands.py`): exact command assertions, the
+  refusals, the model-record validation, local inventory states, and the
+  catalog loading. They run against the patched checkout, with no container
+  started (Cockpit's testing rule: runtime behaviour belongs on the remote GPU
+  systems).
+
+## Install
+
+```bash
+# Into an existing checkout at the pinned revision (clean tree required):
+integrations/cockpit/install.sh /path/to/ai-toolbox-cockpit
+
+# Or let it clone the pinned revision into ./cockpit-studio:
+integrations/cockpit/install.sh
+```
+
+The installer verifies the checkout is at the pinned revision, applies
+`patches/0001-add-the-imagination-studio-backend.patch` with `git am`, and
+runs the backend's tests when a Python environment with cockpit's dependencies
+is available (it prints the command when it is not).
+
+## Remove
+
+```bash
+integrations/cockpit/remove.sh /path/to/ai-toolbox-cockpit
+```
+
+It resets a checkout whose tip is the patch commit back to the pinned
+revision, and otherwise reverses the patch with `git am -R`.
+
+## Updating the pin
+
+The patch applies to one cockpit revision only. To move it: rebase the patch
+onto the new revision, run the backend's tests and cockpit's suite, and review
+the catalog diff — cockpit's catalog is strict by design (a record that does
+not validate stops cockpit's startup with a `CatalogError`).
+
+## Validation status
+
+| Level | State |
+|---|---|
+| Command builders, catalog records, model validation | tested against the pinned checkout, no container started |
+| Cockpit's own suite with the patch | run against the pinned checkout |
+| The panel running in Cockpit | not run — needs a cockpit environment |
+| The container on Strix Halo hardware | not run — see docs/strix-halo-container.md, GPU validation |
