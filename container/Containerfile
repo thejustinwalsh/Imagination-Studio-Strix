@@ -37,6 +37,15 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
       io.strix.comfyui-pin="${COMFYUI_PIN}" \
       io.strix.studio-ref="${STUDIO_REF}"
 
+# The Studio's lifecycle needs what the minimal base does not carry: pgrep,
+# pkill and ps (spark/comfy.sh starts, stops and status-checks ComfyUI with
+# them; app/studio_home.py probes with pgrep), find (the GPU check's device
+# scan) and awk (the render scripts). The base image's own packages are left
+# untouched; this only adds the missing processes tools.
+RUN set -eux; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk; \
+    dnf clean all; rm -rf /var/cache/dnf/*
+
 # The Studio's code. No .git ever enters the image (.containerignore /
 # .dockerignore keep it out of the build context, and the COPY list below names
 # the directories explicitly), so scripts/app.sh takes its direct-server path.
@@ -76,10 +85,11 @@ RUN set -eux; \
 
 # 4. The GPU packages are unchanged after the installs and HIP support remains;
 #    the recorded lock (when the repo has one) matches the live venv; the full
-#    freeze is kept in the image for audit.
+#    freeze is kept in the image for audit. The base image carries no diff(1):
+#    the comparison is python's.
 RUN set -eux; \
     bash /opt/studio/container/make-gpu-constraints.sh /tmp/gpu-constraints-after.txt; \
-    diff -u /tmp/gpu-constraints.txt /tmp/gpu-constraints-after.txt; \
+    bash /opt/studio/container/assert-constraints-unchanged.sh /tmp/gpu-constraints.txt /tmp/gpu-constraints-after.txt; \
     bash /opt/studio/container/check-gpu-lock.sh /opt/studio/container/gpu-packages.lock; \
     /opt/venv/bin/python -m pip freeze > /opt/strix-venv-freeze.txt; \
     /opt/venv/bin/python -c 'import torch, torchvision, torchaudio; assert torch.version.hip, "HIP support lost during install"; print("torch", torch.__version__, "HIP", torch.version.hip)'

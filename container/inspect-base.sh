@@ -45,15 +45,21 @@ echo "## full pip freeze"
 "$PY" -m pip freeze 2>/dev/null || "$PY" -m pip list --format=freeze 2>/dev/null || true
 
 echo "## ffmpeg"
-command -v ffmpeg >/dev/null 2>&1 && ffmpeg -version 2>/dev/null | head -1 || echo "no ffmpeg"
-if command -v ffmpeg >/dev/null 2>&1; then
+if command -v ffmpeg > /dev/null 2>&1; then
+  # awk reads the whole version output: head(1) would close the pipe early and
+  # pipefail would report a failure that is not one.
+  ffmpeg -version 2>/dev/null | awk 'NR==1' || echo "no ffmpeg"
   ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx264|libopenh264|aac" || echo "no x264-class/aac encoder listed"
+else
+  echo "no ffmpeg"
 fi
 "$PY" -c 'import imageio_ffmpeg; print("imageio-ffmpeg:", imageio_ffmpeg.get_ffmpeg_exe())' 2>/dev/null || echo "no imageio-ffmpeg"
 
-echo "## tools the entrypoint and docs rely on"
-for TOOL in curl git rsync nice setsid nohup pgrep pkill; do
-  command -v "$TOOL" >/dev/null 2>&1 && echo "$TOOL: $(command -v "$TOOL")" || echo "$TOOL: MISSING"
+echo "## tools the entrypoint, the Studio's scripts and the checks rely on"
+# pgrep/pkill/ps: spark/comfy.sh's lifecycle and app/studio_home.py's probe.
+# awk, find, sed, grep: the render scripts and the GPU check.
+for TOOL in curl git rsync nice setsid nohup pgrep pkill ps awk find sed grep dnf; do
+  command -v "$TOOL" > /dev/null 2>&1 && echo "$TOOL: $(command -v "$TOOL")" || echo "$TOOL: MISSING"
 done
 
 echo "## profile.d ROCm settings (the entrypoint sets these deliberately)"

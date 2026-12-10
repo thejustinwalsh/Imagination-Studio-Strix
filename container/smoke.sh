@@ -77,6 +77,11 @@ for MOD in fastapi uvicorn starlette yaml numpy PIL huggingface_hub; do
   if "$PY" -c "import $MOD" > /dev/null 2>&1; then ok "import $MOD"; else bad "import $MOD"; fi
 done
 
+section "process tools (spark/comfy.sh's lifecycle needs them)"
+for TOOL in pgrep pkill ps awk find grep sed curl rsync; do
+  if command -v "$TOOL" > /dev/null 2>&1; then ok "$TOOL"; else bad "$TOOL missing (the image installs procps-ng, findutils and gawk)"; fi
+done
+
 section "ffmpeg"
 if command -v ffmpeg > /dev/null 2>&1; then
   ok "ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')"

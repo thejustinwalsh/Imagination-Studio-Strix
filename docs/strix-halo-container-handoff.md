@@ -37,13 +37,16 @@ hardware. What exists now:
   pull/run/update/rollback commands and the three test levels kept apart.
 - Credits: kyuz0's image and toolbox are in CREDITS.md and the page's Credits.
 
-Not done yet, in order: the first CI run's base-image inventory (then
-`container/gpu-packages.lock` and the recorded inventory are committed), the
-first `workflow_dispatch` publish and its digest (recorded in
+Not done yet, in order: the rebuild after the first build's two fixes (the
+minimal base image carries no `diff(1)` — the post-install comparison is
+python's now; and `pgrep`/`pkill`/`ps` were missing for `spark/comfy.sh`'s
+lifecycle — the derived image adds `procps-ng`, `findutils`, `gawk`). The
+recorded inventory (`container/base-image-inventory.txt`) and the GPU lock
+(`container/gpu-packages.lock`) are committed with this status. Still open:
+the first `workflow_dispatch` publish and its digest (recorded in
 `docs/strix-halo-container.md` "Recorded image"), the GPU validation on the
 target host, and the Cockpit decision (standalone path documented; see the
-"Cockpit support boundary" section below and the integrations/ decision in
-`docs/strix-halo-container.md`).
+"Cockpit support boundary" section below and `docs/strix-halo-container.md`).
 
 The original preparation status follows.
 
@@ -91,6 +94,26 @@ docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d555294997733
 This is a candidate, not a hardware-validated selection. It has not been pulled,
 run, or inspected internally here. Record its actual Python, torch, HIP, ComfyUI,
 and package inventory before deciding compatibility.
+
+**Recorded 10 December 2026** (CI `inspect-base` run of that digest; the full
+inventory is `container/base-image-inventory.txt`, the GPU-critical subset is
+`container/gpu-packages.lock`): Fedora Linux 45; Python 3.13.14 in `/opt/venv`;
+torch `2.14.0a0+rocm7.15.0a20260721` with HIP 7.15.0 and an arch list that
+includes `gfx1151`; torchvision `0.29.0a0+rocm7.15...`, torchaudio
+`2.11.0.2+rocm7.15...`, triton `3.8.0+git4774139f...`; the device scoping
+packages `amd-torch-device-gfx1151` and `rocm-sdk-device-gfx1151`; the
+inherited ComfyUI at `62b3c94bd45154f6486c7abf1b9efcacee96ea69` (not the
+tested pin); ffmpeg 8.1.2 (ffmpeg-free: `libopenh264` and `aac`, no `libx264`).
+The base image carries no `pgrep`, `pkill`, `ps`, `find`, `awk` or `diff`.
+
+**Decision:** preserve the inherited optimized GPU packages (the Containerfile
+pins them from the image itself, records them in `container/gpu-packages.lock`
+and fails on drift); install the tested ComfyUI pin as a separate checkout
+sharing the inherited venv; document the Python 3.13 / ROCm 7.15-alpha versus
+the recipe's tested Python 3.12 / ROCm 7.2.4 as a difference, not an
+equivalence. The derived image adds `procps-ng`, `findutils` and `gawk` for the
+Studio's lifecycle, and the build avoids `diff(1)`. GPU validation on the
+target host remains the open compatibility gate.
 
 The reference source checkout was
 `kyuz0/amd-strix-halo-comfyui-toolboxes@7e77f04c2926153fdb7265752192a1029503149f`.

@@ -1,0 +1,22 @@
+# The GPU-critical packages the pinned base image carries, recorded 10 December
+# 2026 from the CI inspect-base run against
+# docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d5552949977330308d8c25e212a94f5e8dfcc061cae
+# (container/base-image-inventory.txt is the full record; this is the subset the
+# build must not change). Python 3.13.14, Fedora 45; torch reports HIP 7.15.0
+# and an arch list that includes gfx1151.
+#
+# Regenerate only from a fresh inspect run of the same base digest, review the
+# diff, and commit. container/check-base-lock.sh (CI) and check-gpu-lock.sh
+# (build and smoke) fail on drift; that failure is the review gate.
+amd-torch-device-gfx1151==2.14.0a0+rocm7.15.0a20260721
+amd-torch-device-gfx115x==2.14.0a0+rocm7.15.0a20260721
+amd-torchvision-device-gfx1151==0.29.0a0+rocm7.15.0a20260721
+rocm==7.15.0a20260721
+rocm-bootstrap==0.1.0
+rocm-sdk-core==7.15.0a20260721
+rocm-sdk-device-gfx1151==7.15.0a20260721
+rocm-sdk-libraries==7.15.0a20260721
+torch==2.14.0a0+rocm7.15.0a20260721
+torchaudio==2.11.0.2+rocm7.15.0a20260728
+torchvision==0.29.0a0+rocm7.15.0a20260721
+triton==3.8.0+git4774139f.rocm7.15.0a20260721

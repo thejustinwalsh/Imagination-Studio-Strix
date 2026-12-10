@@ -1,0 +1,158 @@
+## os
+NAME="Fedora Linux"
+VERSION="45 (Container Image Prerelease)"
+## python
+Python 3.13.14
+/opt/venv/bin/python
+## torch (HIP support is a build-time property; no GPU needed)
+W1210 17:00:48.996770      10 agent.cpp:352] agent topology: no platform matched; falling back to gnulinux-kfd (will return empty)
+W1210 17:00:48.996820      10 agent.cpp:452] sysfs nodes path '/sys/class/kfd/kfd/topology/nodes' does not exist
+torch 2.14.0a0+rocm7.15.0a20260721
+hip 7.15.0
+cuda_api_available_without_gpu False
+arch_list ['gfx942', 'gfx1100', 'gfx1101', 'gfx1102', 'gfx1103', 'gfx1151', 'gfx1200', 'gfx1201', 'gfx950', 'gfx900', 'gfx906', 'gfx908', 'gfx90a', 'gfx1010', 'gfx1011', 'gfx1012', 'gfx1030', 'gfx1031', 'gfx1032', 'gfx1033', 'gfx1034', 'gfx1035', 'gfx1036', 'gfx1150', 'gfx1152', 'gfx1153']
+## gpu constraints the build would pin
+[gpu-constraints] torch 2.14.0a0+rocm7.15.0a20260721 (HIP 7.15.0)
+torch==2.14.0a0+rocm7.15.0a20260721
+torch==2.14.0a0+rocm7.15.0a20260721
+torchaudio==2.11.0.2+rocm7.15.0a20260728
+torchaudio==2.11.0.2+rocm7.15.0a20260728
+torchvision==0.29.0a0+rocm7.15.0a20260721
+torchvision==0.29.0a0+rocm7.15.0a20260721
+triton==3.8.0+git4774139f.rocm7.15.0a20260721
+triton==3.8.0+git4774139f.rocm7.15.0a20260721
+## inherited ComfyUI
+62b3c94bd45154f6486c7abf1b9efcacee96ea69
+ComfyUI-AMDGPUMonitor
+ComfyUI-GGUF
+ComfyUI-MiniMax-H3-Turbo
+ComfyUI_essentials
+example_node.py.example
+websocket_image_save.py
+## full pip freeze
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.3
+aiosignal==1.4.0
+alembic==1.19.1
+amd-torch-device-gfx1151==2.14.0a0+rocm7.15.0a20260721
+amd-torch-device-gfx115x==2.14.0a0+rocm7.15.0a20260721
+amd-torchvision-device-gfx1151==0.29.0a0+rocm7.15.0a20260721
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.14.2
+attrs==26.1.0
+av==18.0.0
+blake3==1.0.9
+certifi==2026.7.22
+charset-normalizer==3.4.9
+click==8.4.2
+comfy-aimdo==0.4.13
+comfy-angle==0.1.0
+comfy-kitchen==0.2.30
+comfyui-embedded-docs==0.5.9
+comfyui-workflow-templates-core==0.3.302
+comfyui-workflow-templates-json==0.1.37
+comfyui-workflow-templates-media-api==0.3.84
+comfyui-workflow-templates-media-assets-01==0.1.24
+comfyui-workflow-templates-media-image==0.3.160
+comfyui-workflow-templates-media-other==0.3.229
+comfyui-workflow-templates-media-video==0.3.101
+comfyui_frontend_package==1.48.7
+comfyui_workflow_templates==0.11.37
+einops==0.8.2
+filelock==3.29.1
+frozenlist==1.8.0
+fsspec==2026.4.0
+gguf==0.19.0
+greenlet==3.5.5
+h11==0.16.0
+hf-xet==1.6.0
+httpcore==1.0.9
+httpx==0.28.1
+huggingface_hub==1.27.0
+idna==3.18
+ImageIO==2.37.4
+imageio-ffmpeg==0.6.0
+Jinja2==3.1.6
+kornia==0.8.3
+kornia_rs==0.1.14
+Mako==1.4.1
+markdown-it-py==4.2.0
+MarkupSafe==3.0.3
+mdurl==0.1.2
+mpmath==1.3.0
+multidict==6.7.1
+networkx==3.6.1
+numpy==2.4.4
+opencv-python-headless==5.0.0.93
+packaging==26.3
+pillow==12.2.0
+propcache==0.5.2
+protobuf==7.35.1
+psutil==7.2.2
+pydantic==2.13.4
+pydantic-settings==2.15.0
+pydantic_core==2.46.4
+Pygments==2.20.0
+PyOpenGL==3.1.10
+python-dotenv==1.2.2
+PyYAML==6.0.3
+regex==2026.7.19
+requests==2.34.2
+rich==15.0.0
+rocm==7.15.0a20260721
+rocm-bootstrap==0.1.0
+rocm-sdk-core==7.15.0a20260721
+rocm-sdk-device-gfx1151==7.15.0a20260721
+rocm-sdk-libraries==7.15.0a20260721
+safetensors==0.8.0
+scipy==1.18.0
+sentencepiece==0.2.2
+setuptools==84.0.0
+shellingham==1.5.4
+simpleeval==1.0.7
+spandrel==0.4.2
+SQLAlchemy==2.0.51
+sympy==1.14.0
+tokenizers==0.22.2
+torch==2.14.0a0+rocm7.15.0a20260721
+torchaudio==2.11.0.2+rocm7.15.0a20260728
+torchsde==0.2.6
+torchvision==0.29.0a0+rocm7.15.0a20260721
+tqdm==4.70.0
+trampoline==0.1.2
+transformers==5.15.0
+triton==3.8.0+git4774139f.rocm7.15.0a20260721
+typer==0.27.1
+typing-inspection==0.4.3
+typing_extensions==4.15.0
+urllib3==2.7.0
+websocket-client==1.9.0
+wheel==0.47.0
+yarl==1.24.5
+## ffmpeg
+ffmpeg version 8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+no ffmpeg
+ V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
+ A....D aac                  AAC (Advanced Audio Coding)
+ A....D libfdk_aac           Fraunhofer FDK AAC (codec aac)
+imageio-ffmpeg: /opt/venv/lib64/python3.13/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2
+## tools the entrypoint and docs rely on
+curl: /usr/bin/curl
+git: /usr/bin/git
+rsync: /usr/bin/rsync
+nice: /usr/bin/nice
+setsid: /usr/bin/setsid
+nohup: /usr/bin/nohup
+pgrep: MISSING
+pkill: MISSING
+## profile.d ROCm settings (the entrypoint sets these deliberately)
+#!/usr/bin/env bash
+# Detect and export ROCm toolchain paths from the _rocm_sdk_core package
+
+# Enable AOTriton for torch
+export TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1
+
+# Ensure ROCm uses recent PRs for hipblaslt performance improvement on gfx1151/gfx1101
+# Refs: ROCm/rocm-libraries#3913, ROCm/rocm-libraries#3879
+export TORCH_BLAS_PREFER_HIPBLASLT=1

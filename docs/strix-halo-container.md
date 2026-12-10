@@ -25,7 +25,39 @@ metadata, not a hardware-validated choice
 | Published image | `ghcr.io/thejustinwalsh/imagination-studio-strix` | `container/base.env`, this page's *Recorded image* |
 
 The base image brings the GPU-enabled PyTorch stack (TheRock multi-arch builds
-scoped to `device-gfx1151`), Python 3.13 in `/opt/venv`, and ffmpeg. The
+scoped to `device-gfx1151`), Python 3.13 in `/opt/venv`, and ffmpeg.
+
+### What the base image actually carries (recorded 10 December 2026)
+
+The CI `inspect-base` run of the pinned digest recorded the real inventory
+(`container/base-image-inventory.txt`; the GPU-critical subset is
+`container/gpu-packages.lock`, and the build fails on drift from it):
+
+| | Recorded |
+|---|---|
+| OS | Fedora Linux 45 (container image prerelease) |
+| Python | 3.13.14 in `/opt/venv` |
+| torch | `2.14.0a0+rocm7.15.0a20260721`, HIP 7.15.0; arch list includes `gfx1151` |
+| torchvision / torchaudio | `0.29.0a0+rocm7.15.0a20260721` / `2.11.0.2+rocm7.15.0a20260728` |
+| triton | `3.8.0+git4774139f.rocm7.15.0a20260721` |
+| Device scoping | `amd-torch-device-gfx1151`, `amd-torch-device-gfx115x`, `rocm-sdk-device-gfx1151` |
+| Inherited ComfyUI | `62b3c94bd45154f6486c7abf1b9efcacee96ea69` — not the tested pin; left inert |
+| ffmpeg | 8.1.2, ffmpeg-free: `libopenh264` and `aac` encoders, no `libx264`; `imageio-ffmpeg` bundles v7.0.2 |
+
+**Compatibility, decided not assumed.** The native recipe tested Python 3.12
+with torch `2.14.1+rocm7.2` (HIP 7.2.53211) on the hardware; the container
+carries Python 3.13 with torch `2.14.0a0+rocm7.15` (HIP 7.15.0) — the same
+torch 2.14 line, a newer ROCm alpha build, a newer Python. These environments
+are **not** equivalent, and the recipe's measured figures are the native
+install's, not the container's. Per the handoff document, the inherited
+optimized GPU packages are preserved (constraints + the lock + the
+post-install assertions), and the GPU validation below is what decides
+compatibility on the real hardware.
+
+The base image also lacks tools the Studio's lifecycle needs (`pgrep`,
+`pkill`, `ps`, `find`, `awk`, `diff`): the derived image adds `procps-ng`,
+`findutils` and `gawk` — `spark/comfy.sh` manages ComfyUI with `pgrep`/`pkill`
+— and the build's checks avoid `diff(1)` entirely. The
 Containerfile:
 
 - links the inherited venv into the runtime prefix (`$PREFIX/venv` is a symlink

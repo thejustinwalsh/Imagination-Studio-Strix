@@ -95,10 +95,9 @@ def test_studio_requirements_never_touch_the_gpu_stack():
     assert {"fastapi", "uvicorn", "starlette", "python-multipart", "transformers", "huggingface_hub"} <= pinned
 
 
-def test_gpu_lock_is_wellformed_when_present():
+def test_gpu_lock_is_recorded_and_wellformed():
     lock = CONTAINER / "gpu-packages.lock"
-    if not lock.exists():
-        pytest.skip("no container/gpu-packages.lock recorded yet (the inspect-base job makes the record)")
+    assert lock.exists(), "the base image's GPU inventory is recorded in container/gpu-packages.lock"
     names = set()
     for line in lock.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -108,7 +107,22 @@ def test_gpu_lock_is_wellformed_when_present():
         name, _, version = line.partition("==")
         assert name and version and " " not in line
         names.add(name)
-    assert {"torch", "torchvision", "torchaudio"} <= names
+    assert {"torch", "torchvision", "torchaudio", "triton"} <= names
+    # The device-scoped bundles are what tie the stack to the AMD target: the
+    # record must carry them, or a later install could swap them unnoticed.
+    assert "amd-torch-device-gfx1151" in names
+    assert "rocm-sdk-device-gfx1151" in names
+
+
+def test_gpu_lock_records_the_inspected_base_image():
+    lock = CONTAINER / "gpu-packages.lock"
+    if not lock.exists():
+        pytest.skip("no lock yet")
+    text = lock.read_text(encoding="utf-8")
+    env = base_env()
+    assert env["STRIX_BASE_DIGEST"] in text, "the lock must name the base digest it was recorded from"
+    inventory = CONTAINER / "base-image-inventory.txt"
+    assert inventory.exists(), "the full inventory record ships beside the lock"
 
 
 # --- the generated container command -----------------------------------------
@@ -214,7 +228,7 @@ def test_extra_args_are_appended_before_the_image():
 
 @pytest.mark.parametrize("name", ["entrypoint.sh", "smoke.sh", "gpu-check.sh", "podman-args.sh",
                                   "make-gpu-constraints.sh", "check-gpu-lock.sh", "check-base-lock.sh",
-                                  "inspect-base.sh"])
+                                  "assert-constraints-unchanged.sh", "inspect-base.sh"])
 def test_container_scripts_parse(name):
     done = subprocess.run(["bash", "-n", str(CONTAINER / name)], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr

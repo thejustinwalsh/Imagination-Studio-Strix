@@ -22,12 +22,16 @@ from importlib.metadata import distributions
 
 out = sys.argv[1]
 
-# GPU-critical: the torch stack and its compiler packages. Anything matching is
-# pinned into the constraints file. The pattern is deliberately broad (torchao,
-# device bundles, every pytorch-triton variant) so a base-image update that adds
-# one is captured rather than silently replaced.
+# GPU-critical: the torch stack, its compiler packages, and the device-scoped
+# bundles that tie them to the AMD targets (TheRock's amd-torch-device-gfx1151
+# and the rocm-sdk device packages are what scope the build to gfx1151).
+# Anything matching is pinned into the constraints file. The pattern is
+# deliberately broad so a base-image update that adds one is captured rather
+# than silently replaced.
 PATTERN = re.compile(
-    r"^(torch|torchvision|torchaudio|torchao|triton|pytorch-triton.*|torch-device.*|torchtext|torchdata|torchvision-devices?)$",
+    r"^(torch|torchvision|torchaudio|torchao|triton|pytorch-triton.*|torch-device.*"
+    r"|amd-torch-device.*|amd-torchvision-device.*|torchtext|torchdata"
+    r"|rocm|rocm-bootstrap|rocm-sdk.*)$",
     re.I,
 )
 
@@ -36,6 +40,10 @@ for dist in distributions():
     name = dist.metadata["Name"]
     if name and PATTERN.match(name):
         pins.append(f"{name}=={dist.version}")
+
+# A venv whose sys.path carries both lib/ and lib64/ (Fedora's) lists every
+# distribution twice; the record is deduplicated, order kept.
+pins = list(dict.fromkeys(pins))
 
 if not pins:
     sys.exit("[gpu-constraints] no torch packages found in the venv: wrong image?")
