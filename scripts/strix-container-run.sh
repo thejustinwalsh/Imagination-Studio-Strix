@@ -13,7 +13,11 @@
 #                      key), prefix/ (ComfyUI, logs, caches) live under it
 #   STRIX_HOST_PORT    host port (18081; 18080 belongs to another service on the
 #                      target machine and is never touched)
-#   STRIX_PUBLISH      loopback (127.0.0.1 only) or lan (0.0.0.0)
+#   STRIX_PUBLISH      the interface address to bind the host listener to:
+#                      loopback (127.0.0.1 only, default), lan (0.0.0.0, every
+#                      interface), or a specific IPv4 address (e.g. 192.168.1.50)
+#                      to bind that one interface only. A direct -p bind: no
+#                      reverse proxy, no port forwarding, no --network host.
 #   STRIX_NAME         container name (imagination-studio-strix)
 #   STRIX_PASSTHROUGH  host environment variable names to pass through when set
 #                      (e.g. HF_TOKEN for gated model downloads)
@@ -51,9 +55,17 @@ mkdir -p "$STRIX_DATA/models" "$STRIX_DATA/hf-cache" "$STRIX_DATA/studio" "$STRI
 ARGS=()
 while IFS= read -r LINE; do ARGS+=("$LINE"); done < <(bash "$HERE/container/podman-args.sh")
 
-PUBLISH_IP=127.0.0.1
-[ "${STRIX_PUBLISH:-loopback}" = lan ] && PUBLISH_IP=0.0.0.0
-echo "[run] $ENGINE run $STRIX_NAME on http://$PUBLISH_IP:$STRIX_HOST_PORT"
+# The bind address the builder actually emitted — read back from the generated
+# arguments, the single source of truth, rather than recomputed here.
+BIND_IP=127.0.0.1
+for ((i = 0; i < ${#ARGS[@]}; i++)); do
+  if [ "${ARGS[$i]}" = "--publish" ]; then
+    PUBLISH_SPEC="${ARGS[$((i + 1))]}"
+    BIND_IP="${PUBLISH_SPEC%%:*}"
+    break
+  fi
+done
+echo "[run] $ENGINE run $STRIX_NAME on http://$BIND_IP:$STRIX_HOST_PORT"
 echo "[run] data: $STRIX_DATA (models, hf-cache, studio, prefix)"
 echo "[run] access key: $STRIX_DATA/studio/access-key (first start creates it)"
 echo "[run] stop: $ENGINE stop $STRIX_NAME · logs: $ENGINE logs -f $STRIX_NAME"

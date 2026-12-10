@@ -126,9 +126,19 @@ STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f433b3a9f809c
 The helper (or the raw command it generates, `container/podman-args.sh`):
 
 - publishes **127.0.0.1:18081** → the container's 7870. Port 18080 belongs to
-  another service on the target machine and is never touched; to publish to the
-  LAN instead of loopback only, `STRIX_PUBLISH=lan`; to choose another host
-  port, `STRIX_HOST_PORT=19090`.
+  another service on the target machine and is never touched. `STRIX_PUBLISH`
+  chooses the interface address the host listener binds to:
+  - `loopback` (default) — `127.0.0.1` only, this machine;
+  - `lan` — `0.0.0.0`, every interface;
+  - a **specific IPv4 address** (e.g. `STRIX_PUBLISH=192.168.50.10`) — that one
+    interface only, so the Studio is reachable on that network and no other.
+
+  This is always a **direct `-p` bind**: no reverse proxy, no port forwarding,
+  no `--network host`. To choose another host port, `STRIX_HOST_PORT=19090`.
+  Inside the container the Studio listens on `0.0.0.0:7870` (the image's `HOST`/
+  `PORT`); Podman maps the chosen host interface and port to it, so the
+  container-internal bind stays fixed and the host-side interface is what you
+  control.
 - passes `--device /dev/kfd --device /dev/dri` and
   `--group-add keep-groups` (rootless Podman + crun: the host user's
   supplementary groups reach the devices),

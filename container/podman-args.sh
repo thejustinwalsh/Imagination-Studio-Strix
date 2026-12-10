@@ -12,7 +12,12 @@
 #   STRIX_NAME            container name (default from container/base.env)
 #   STRIX_HOST_PORT       host port (default 18081; 18080 belongs to another service
 #                         on the target machine and must stay untouched)
-#   STRIX_PUBLISH         loopback (default: 127.0.0.1 only) or lan (0.0.0.0)
+#   STRIX_PUBLISH         the interface address to bind the host listener to:
+#                         loopback (default: 127.0.0.1 only), lan (0.0.0.0, every
+#                         interface), or a specific IPv4 address (e.g.
+#                         192.168.1.50) to bind that one interface only. Always a
+#                         direct -p bind: no reverse proxy, no port forwarding,
+#                         no --network host.
 #   STRIX_CONTAINER_PORT  container port (default 7870)
 #   STRIX_RUNTIME         podman (default) or docker: --group-add keep-groups is
 #                         crun/Podman; Docker (rootful) does not need it
@@ -34,10 +39,34 @@ STRIX_CONTAINER_PORT="${STRIX_CONTAINER_PORT:-7870}"
 STRIX_PUBLISH="${STRIX_PUBLISH:-loopback}"
 STRIX_RUNTIME="${STRIX_RUNTIME:-podman}"
 
+# Bind resolution: loopback, lan, or a specific host IPv4 address. A specific
+# address binds the host listener to that interface only — a direct -p publish,
+# never a reverse proxy, a port forward, or --network host. Only the syntax is
+# checked here; whether the address belongs to a local interface is the
+# runtime's call (this builder stays side-effect free).
+is_ipv4() {
+  local ip="$1" octet
+  local -a octets
+  IFS='.' read -r -a octets <<< "$ip"
+  [ "${#octets[@]}" -eq 4 ] || return 1
+  for octet in "${octets[@]}"; do
+    [ "${#octet}" -ge 1 ] && [ "${#octet}" -le 3 ] || return 1
+    [[ "$octet" =~ ^[0-9]+$ ]] || return 1
+    [ "$octet" -le 255 ] || return 1
+  done
+  return 0
+}
+
 case "$STRIX_PUBLISH" in
   loopback) PUBLISH_IP=127.0.0.1 ;;
-  lan)      PUBLISH_IP=0.0.0.0 ;;
-  *) echo "STRIX_PUBLISH must be loopback or lan, not '$STRIX_PUBLISH'" >&2; exit 2 ;;
+  lan|all)  PUBLISH_IP=0.0.0.0 ;;
+  *)
+    if is_ipv4 "$STRIX_PUBLISH"; then
+      PUBLISH_IP="$STRIX_PUBLISH"
+    else
+      echo "STRIX_PUBLISH must be loopback, lan, or an IPv4 address to bind (e.g. 192.168.1.50), not '$STRIX_PUBLISH'" >&2
+      exit 2
+    fi ;;
 esac
 case "$STRIX_HOST_PORT$STRIX_CONTAINER_PORT" in
   *[!0-9]*) echo "STRIX_HOST_PORT and STRIX_CONTAINER_PORT must be numbers" >&2; exit 2 ;;

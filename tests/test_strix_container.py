@@ -170,6 +170,37 @@ def test_lan_publish_and_a_configured_port():
     assert args[p + 1] == "0.0.0.0:19090:7870"
 
 
+def test_bind_to_a_specific_interface_address():
+    # The host listener binds to that one interface address — a direct -p bind.
+    done = podman_args(STRIX_IMAGE="ghcr.io/example/strix@sha256:" + "0" * 64,
+                       STRIX_PUBLISH="192.168.50.10")
+    assert done.returncode == 0, done.stderr
+    args = done.stdout.splitlines()
+    p = args.index("--publish")
+    assert args[p + 1] == "192.168.50.10:18081:7870"
+    # A specific bind is still a plain publish: no proxy, no host network, no privilege.
+    assert "--network" not in args
+    assert "--privileged" not in args
+
+
+def test_specific_bind_refuses_anything_that_is_not_an_ipv4_address():
+    for bad in ("eth0", "enp3s0", "192.168.1", "192.168.1.256", "999.1.1.1",
+                "192.168.1.1.1", "localhost", "10.0.0.", "::1"):
+        done = podman_args(STRIX_IMAGE="ghcr.io/example/strix@sha256:" + "0" * 64,
+                           STRIX_PUBLISH=bad)
+        assert done.returncode == 2, f"{bad!r} should be refused, got {done.returncode}"
+        assert "STRIX_PUBLISH" in done.stderr
+
+
+def test_an_empty_publish_falls_back_to_the_loopback_default():
+    # STRIX_PUBLISH="" is unset, not a refusal: the default (loopback) applies.
+    done = podman_args(STRIX_IMAGE="ghcr.io/example/strix@sha256:" + "0" * 64,
+                       STRIX_PUBLISH="")
+    assert done.returncode == 0, done.stderr
+    args = done.stdout.splitlines()
+    assert args[args.index("--publish") + 1] == "127.0.0.1:18081:7870"
+
+
 def test_docker_runtime_omits_the_crun_group_flag():
     done = podman_args(STRIX_IMAGE="ghcr.io/example/strix@sha256:" + "0" * 64, STRIX_RUNTIME="docker")
     assert "keep-groups" not in done.stdout
