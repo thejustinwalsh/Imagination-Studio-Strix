@@ -1,0 +1,157 @@
+#!/bin/bash
+# The Strix Halo Studio container's smoke check. Runs INSIDE the image, with no
+# GPU and no models: it proves the image is whole — the inherited ROCm torch,
+# the seeded ComfyUI, the Studio server starting and answering, the access key,
+# and a clean shutdown. CI runs it on the built image; operators run it on the
+# target host with `podman run --rm <image> imagination-studio-smoke`.
+#
+# What this does NOT prove (docs/strix-halo-container.md "Test levels"):
+#   - GPU operation: no /dev/kfd here. On the Strix Halo host run
+#     imagination-studio-gpu-check inside the running container.
+#   - a render through the queue: that needs the model files on the models mount.
+set -u
+
+SMOKE_PORT="${STRIX_SMOKE_PORT:-$(( (RANDOM % 20000) + 20000 ))}"
+DATA="$(mktemp -d "${TMPDIR:-/tmp}/strix-smoke.XXXXXX")"
+trap 'rm -rf "$DATA"' EXIT
+export PREFIX="$DATA/prefix" SPARK_MODELS="$DATA/models" STUDIO_HOME="$DATA/studio" HF_HOME="$DATA/hf"
+export HOST=127.0.0.1 PORT="$SMOKE_PORT"
+STUDIO_DIR="${STUDIO_DIR:-/opt/studio}"
+SEED_DIR="${STUDIO_SEED:-/opt/studio-seed}"
+
+PASS=0 FAIL=0
+ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
+bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
+section() { echo "== $1"; }
+
+section "prepare (entrypoint --prepare-only)"
+if imagination-studio --prepare-only > "$DATA/prepare.log" 2>&1; then
+  ok "entrypoint prepared the data folders"
+else
+  bad "entrypoint --prepare-only"
+  sed 's/^/    /' "$DATA/prepare.log"
+fi
+if [ -x "$PREFIX/venv/bin/python" ]; then
+  ok "venv python reachable through $PREFIX/venv"
+else
+  bad "venv python"
+fi
+if [ -f "$PREFIX/ComfyUI/main.py" ]; then
+  ok "ComfyUI seeded into $PREFIX/ComfyUI"
+else
+  bad "ComfyUI seeded"
+fi
+PIN_SEED="$(cat "$SEED_DIR/COMFYUI_PIN" 2>/dev/null || echo)"
+PIN_KEPT="$(cat "$PREFIX/COMFYUI_PIN" 2>/dev/null || echo)"
+if [ -n "$PIN_SEED" ] && [ "$PIN_SEED" = "$PIN_KEPT" ]; then
+  ok "ComfyUI pin $PIN_SEED"
+else
+  bad "ComfyUI pin marker ($PIN_KEPT, image says $PIN_SEED)"
+fi
+if grep -q "base_path: $SPARK_MODELS" "$PREFIX/ComfyUI/extra_model_paths.yaml" 2>/dev/null; then
+  ok "extra_model_paths.yaml points at the models mount"
+else
+  bad "extra_model_paths.yaml"
+fi
+
+section "GPU packages (inherited from the base image, unchanged)"
+PY="$PREFIX/venv/bin/python"
+TORCH_LINE="$("$PY" -c 'import torch; print(torch.__version__, torch.version.hip)' 2>/dev/null || true)"
+case "$TORCH_LINE" in
+  ""|*None*) bad "torch import or HIP support: '${TORCH_LINE:-no output}'" ;;
+  *) ok "torch $TORCH_LINE" ;;
+esac
+if [ -f "$STUDIO_DIR/container/gpu-packages.lock" ]; then
+  if bash "$STUDIO_DIR/container/check-gpu-lock.sh" "$STUDIO_DIR/container/gpu-packages.lock" > "$DATA/lock.log" 2>&1; then
+    ok "container/gpu-packages.lock matches the venv"
+  else
+    bad "container/gpu-packages.lock"
+    sed 's/^/    /' "$DATA/lock.log"
+  fi
+else
+  echo "  INFO no container/gpu-packages.lock recorded yet"
+fi
+
+section "Studio dependencies"
+for MOD in fastapi uvicorn starlette yaml numpy PIL huggingface_hub; do
+  if "$PY" -c "import $MOD" > /dev/null 2>&1; then ok "import $MOD"; else bad "import $MOD"; fi
+done
+
+section "ffmpeg"
+if command -v ffmpeg > /dev/null 2>&1; then
+  ok "ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')"
+else
+  bad "no ffmpeg"
+fi
+if ffmpeg -hide_banner -encoders 2>/dev/null | grep -qE "libx264|libopenh264"; then
+  echo "  INFO an x264-class encoder is present"
+else
+  echo "  INFO no x264-class encoder in the system ffmpeg (the base image ships ffmpeg-free); video muxing may fall back to imageio-ffmpeg — check on the GPU host"
+fi
+
+section "Studio server"
+( cd "$STUDIO_DIR" && exec bash scripts/app.sh ) > "$DATA/server.log" 2>&1 &
+SERVER=$!
+UP=0
+for _ in $(seq 1 90); do
+  if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/state" -o "$DATA/state.json" 2>/dev/null; then UP=1; break; fi
+  kill -0 "$SERVER" 2>/dev/null || break
+  sleep 1
+done
+if [ "$UP" = 1 ]; then
+  ok "GET /api/state answered"
+  if grep -q '"version"' "$DATA/state.json"; then ok "state carries a version"; else bad "state JSON has no version"; fi
+else
+  bad "server did not answer /api/state within 90 s"
+  tail -20 "$DATA/server.log" | sed 's/^/    /'
+fi
+if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/memory" -o /dev/null 2>/dev/null; then
+  ok "GET /api/memory answered (the queue's memory admission is live)"
+else
+  bad "GET /api/memory"
+fi
+if [ -f "$STUDIO_HOME/access-key" ]; then
+  ok "access key created in STUDIO_HOME"
+  PERM="$(stat -c '%a' "$STUDIO_HOME/access-key" 2>/dev/null || stat -f '%Lp' "$STUDIO_HOME/access-key" 2>/dev/null || echo '?')"
+  if [ "$PERM" = 600 ]; then
+    ok "access key mode 600"
+  else
+    bad "access key mode ($PERM, want 600)"
+  fi
+else
+  bad "no access key at $STUDIO_HOME/access-key"
+fi
+
+section "shutdown"
+kill -TERM "$SERVER" 2>/dev/null || true
+DONE=0
+for _ in $(seq 1 60); do
+  kill -0 "$SERVER" 2>/dev/null || { DONE=1; break; }
+  sleep 1
+done
+if [ "$DONE" = 1 ]; then
+  ok "server exited on SIGTERM"
+else
+  bad "server ignored SIGTERM"
+  kill -9 "$SERVER" 2>/dev/null || true
+fi
+wait "$SERVER" 2>/dev/null
+RC=$?
+[ "$RC" = 0 ] && ok "clean exit status" || echo "  INFO exit status $RC"
+sleep 2
+if bash "$STUDIO_DIR/spark/comfy.sh" status 2>/dev/null | grep -q "not running"; then
+  ok "no ComfyUI left after shutdown"
+else
+  bad "a ComfyUI process outlived the server"
+fi
+
+section "GPU device (not available in this check)"
+if "$PY" -c 'import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)' 2>/dev/null; then
+  ok "torch sees a GPU device"
+else
+  echo "  INFO no GPU device here (expected in CI). On the Strix Halo host, run imagination-studio-gpu-check inside the running container."
+fi
+
+echo
+echo "smoke: $PASS passed, $FAIL failed"
+[ "$FAIL" = 0 ]

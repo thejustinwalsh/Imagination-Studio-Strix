@@ -555,6 +555,12 @@ authors' work under its own licence; none of it is this pack's.
   **Kazuho Oku**'s picojson; **libjpeg-turbo** and the **Independent JPEG Group**; **FFmpeg**'s decoders (LGPL-2.1+);
   **ggml**'s quantization tables (MIT).
 - **BusyBox** (GPL-2.0) — the base layer of the GHCR carrier image.
+- **kyuz0** — the **amd-strix-halo-comfyui** image and its
+  **amd-strix-halo-comfyui-toolboxes** build: the ROCm base this fork's Strix
+  Halo container runs on (TheRock multi-arch PyTorch scoped to `gfx1151`,
+  Python 3.13, ffmpeg, ComfyUI's dependencies; MIT-licensed project, image
+  terms per its repository). The container keeps its GPU packages intact and
+  adds the Studio around them (`container/`, `docs/strix-halo-container.md`).
 - **Zig Software Foundation** — **Zig** 0.17, which builds every native engine (MIT); **NVIDIA** — the **CUDA toolkit**.
 - **Simple Icons** contributors — the source of the Qwen, Claude, Gemini and Fish Audio marks (CC0-1.0,
   `app/static/brand/THIRD-PARTY-MARKS.md`).

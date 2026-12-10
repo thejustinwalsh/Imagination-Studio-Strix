@@ -30,6 +30,11 @@ That is the build deployed on the tested machine. This repository's default bran
 Do not run the CUDA oneshot installers (`oneshot-setup.sh`, `oneshot-setup-spark.sh`)
 on this hardware.
 
+**Container.** [docs/strix-halo-container.md](docs/strix-halo-container.md): a
+reproducible rootless-Podman container on kyuz0's Strix Halo ComfyUI image, with
+the Studio's queue, ComfyUI lifecycle and memory guards unchanged. In progress:
+no GPU validation has run yet; the recipe above remains the tested path.
+
 **Key fixes** opened as upstream pull requests (still open as of 4 Dec 2026). There is no #313.
 
 - [#310](https://github.com/Keys-Wasserman/Imagination-Studio-by-keys-Wasserman/pull/310) Music: name the AMD GPU and use the measured rate
@@ -212,6 +217,7 @@ sign-in. Never post keys, tokens or private addresses in issues, logs or screens
 | Guide | Contents |
 |---|---|
 | [AMD Strix Halo / ROCm setup recipe](docs/rocm-setup-recipe.md) | This fork's tested install, recommended `rocm-round3` build, and known limits |
+| [Strix Halo container](docs/strix-halo-container.md) | The container deployment: build, run, update, rollback, GPU validation and its limits |
 | [Windows](docs/windows.md) | Native setup, components, qualification and tray |
 | [Mac & Linux installation](docs/installation.md) | Hardware, install flags, upgrades, memory guards and workers |
 | [AMD GPU on Linux (ROCm)](docs/rocm-linux.md) | A tested Strix Halo install, what differs from CUDA, and measured times |

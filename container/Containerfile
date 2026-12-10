@@ -1,0 +1,105 @@
+# syntax=docker/dockerfile:1
+#
+# Imagination Studio on AMD Strix Halo (ROCm), derived from kyuz0's optimized
+# ComfyUI image (docker.io/kyuz0/amd-strix-halo-comfyui, pinned by digest in
+# container/base.env). The base image brings the GPU-enabled PyTorch stack
+# (TheRock multi-arch builds scoped to gfx1151), Python 3.13 in /opt/venv,
+# ComfyUI's dependencies and ffmpeg. This image adds:
+#
+#   - the Studio's own code (no .git: scripts/app.sh then starts app/server.py
+#     directly, the immutable-image path docs/strix-halo-container-handoff.md
+#     requires),
+#   - a ComfyUI checkout at the commit the ROCm recipe tested
+#     (docs/rocm-setup-recipe.md), sharing the inherited GPU venv,
+#   - the Studio's Python dependencies, installed under constraints generated
+#     from the base image itself so the optimized GPU packages cannot be replaced.
+#
+# Build with scripts/strix-container-build.sh (it pins the base digest from
+# container/base.env and passes the COMFYUI_PIN below). The base image's CMD
+# (/bin/bash) is kept for Distrobox; the Studio is the explicit command
+# `imagination-studio` (container/entrypoint.sh).
+#
+# Model weights are never in the image: they live on the host under the models
+# mount (SPARK_MODELS), and nothing here downloads any.
+
+ARG BASE_IMAGE=docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d5552949977330308d8c25e212a94f5e8dfcc061cae
+FROM ${BASE_IMAGE}
+
+ARG COMFYUI_PIN=b9b290e43f1eb379946dfeb013faf9bbefa1a618
+ARG STUDIO_REF=unknown
+ARG BASE_REVISION=66894c76fb78db03c31c453dd58c8a8e24b4230f
+
+LABEL org.opencontainers.image.title="imagination-studio-strix" \
+      org.opencontainers.image.description="Imagination Studio (AMD Strix Halo, ROCm, gfx1151) on kyuz0's amd-strix-halo-comfyui base: Studio scheduling, Studio-managed ComfyUI, memory guards" \
+      org.opencontainers.image.source="https://github.com/thejustinwalsh/Imagination-Studio-Strix" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      io.strix.base-revision="${BASE_REVISION}" \
+      io.strix.comfyui-pin="${COMFYUI_PIN}" \
+      io.strix.studio-ref="${STUDIO_REF}"
+
+# The Studio's code. No .git ever enters the image (.containerignore /
+# .dockerignore keep it out of the build context, and the COPY list below names
+# the directories explicitly), so scripts/app.sh takes its direct-server path.
+COPY container/ /opt/studio/container/
+COPY app/ /opt/studio/app/
+COPY spark/ /opt/studio/spark/
+COPY scripts/ /opt/studio/scripts/
+COPY mcp/ /opt/studio/mcp/
+COPY prompts/ /opt/studio/prompts/
+COPY *.py /opt/studio/
+COPY CREDITS.md THIRD_PARTY_NOTICES.md NOTICE LICENSE VERSION requirements.lock README.md /opt/studio/
+
+# 1. Capture the inherited GPU packages and assert they are a ROCm build. The
+#    constraints file keeps every later install from replacing them (the recipe's
+#    rocm-constraints.txt pattern, docs/rocm-setup-recipe.md section 2).
+RUN set -eux; \
+    bash /opt/studio/container/make-gpu-constraints.sh /tmp/gpu-constraints.txt; \
+    cat /tmp/gpu-constraints.txt
+
+# 2. ComfyUI at the pin the ROCm recipe tested. The GitHub archive of the exact
+#    commit is the tree (no git history to carry); the pin file records provenance.
+#    The Studio queue (spark/comfy.sh via the entrypoint's seeding) is the only
+#    manager of this instance; the base image's own /opt/ComfyUI is left inert.
+RUN set -eux; \
+    mkdir -p /opt/studio-seed; \
+    curl -fsSL "https://github.com/comfyanonymous/ComfyUI/archive/${COMFYUI_PIN}.tar.gz" -o /tmp/comfyui.tar.gz; \
+    tar -xzf /tmp/comfyui.tar.gz -C /opt/studio-seed; \
+    mv "/opt/studio-seed/ComfyUI-${COMFYUI_PIN}" /opt/studio-seed/ComfyUI; \
+    rm -f /tmp/comfyui.tar.gz; \
+    test -f /opt/studio-seed/ComfyUI/main.py; \
+    printf '%s\n' "${COMFYUI_PIN}" > /opt/studio-seed/COMFYUI_PIN
+
+# 3. ComfyUI's requirements and the Studio's own, both under the constraints.
+RUN set -eux; \
+    /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -r /opt/studio-seed/ComfyUI/requirements.txt; \
+    /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -r /opt/studio/container/studio-requirements.txt
+
+# 4. The GPU packages are unchanged after the installs and HIP support remains;
+#    the recorded lock (when the repo has one) matches the live venv; the full
+#    freeze is kept in the image for audit.
+RUN set -eux; \
+    bash /opt/studio/container/make-gpu-constraints.sh /tmp/gpu-constraints-after.txt; \
+    diff -u /tmp/gpu-constraints.txt /tmp/gpu-constraints-after.txt; \
+    bash /opt/studio/container/check-gpu-lock.sh /opt/studio/container/gpu-packages.lock; \
+    /opt/venv/bin/python -m pip freeze > /opt/strix-venv-freeze.txt; \
+    /opt/venv/bin/python -c 'import torch, torchvision, torchaudio; assert torch.version.hip, "HIP support lost during install"; print("torch", torch.__version__, "HIP", torch.version.hip)'
+
+# 5. The Studio is an explicit command; the base image's CMD stays /bin/bash.
+RUN set -eux; \
+    install -m 0755 /opt/studio/container/entrypoint.sh /usr/local/bin/imagination-studio; \
+    install -m 0755 /opt/studio/container/smoke.sh /usr/local/bin/imagination-studio-smoke; \
+    install -m 0755 /opt/studio/container/gpu-check.sh /usr/local/bin/imagination-studio-gpu-check
+
+# The container's defaults. Everything under /data is a host bind mount
+# (scripts/strix-container-run.sh); the entrypoint seeds /data/prefix from the
+# image on first run and keeps it across restarts.
+ENV PREFIX=/data/prefix \
+    SPARK_MODELS=/data/models \
+    STUDIO_HOME=/data/studio \
+    HF_HOME=/data/hf-cache \
+    HOST=0.0.0.0 \
+    PORT=7870
+
+WORKDIR /opt/studio
+
+CMD ["/bin/bash"]

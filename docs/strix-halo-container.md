@@ -1,0 +1,285 @@
+# Imagination Studio on AMD Strix Halo: the container
+
+A reproducible container deployment of Imagination Studio for the AMD Strix Halo
+APU (Ryzen AI Max+ 395, Radeon 8060S, `gfx1151`, unified memory), built on
+[kyuz0's optimized ComfyUI image](https://github.com/kyuz0/amd-strix-halo-comfyui)
+and running the Studio unchanged: its queue, its scheduling, its memory guards
+and its access key. The native install path — tested on real hardware, with
+measurements — remains [docs/rocm-setup-recipe.md](rocm-setup-recipe.md). This
+page is the container path around it.
+
+**Status, honestly:** the container has been built and smoke-checked (see
+[Test levels](#test-levels)); **no GPU validation has run yet**. On the target
+machine, run the [GPU validation](#gpu-validation-on-the-target-host) below
+before trusting a render. The base image is a candidate selected from registry
+metadata, not a hardware-validated choice
+([docs/strix-halo-container-handoff.md](strix-halo-container-handoff.md)).
+
+## What the image is
+
+| Input | Pin | Where it is recorded |
+|---|---|---|
+| Base image | `docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fe…` (see `container/base.env` for the full digest; built from toolboxes revision `66894c7`) | `container/base.env` |
+| ComfyUI | `b9b290e43f1eb379946dfeb013faf9bbefa1a618` — the commit the ROCm recipe tested | `container/base.env`, `container/Containerfile` |
+| Studio code | this repository's commit, tagged `sha-<commit>` in the published image | the image label `io.strix.studio-ref` |
+| Published image | `ghcr.io/thejustinwalsh/imagination-studio-strix` | `container/base.env`, this page's *Recorded image* |
+
+The base image brings the GPU-enabled PyTorch stack (TheRock multi-arch builds
+scoped to `device-gfx1151`), Python 3.13 in `/opt/venv`, and ffmpeg. The
+Containerfile:
+
+- links the inherited venv into the runtime prefix (`$PREFIX/venv` is a symlink
+  to `/opt/venv` — never replaced, never reinstalled into),
+- installs ComfyUI at the tested pin and the Studio's dependencies
+  (`container/studio-requirements.txt`) **under constraints generated from the
+  base image itself**, so no later install can swap the ROCm wheels for CUDA or
+  CPU builds,
+- asserts after every install that the GPU packages are unchanged and HIP
+  support remains (`container/make-gpu-constraints.sh`,
+  `container/check-gpu-lock.sh`),
+- records the resolved inventory in the image (`/opt/strix-venv-freeze.txt`).
+
+Model weights are never in the image. Nothing in the build downloads a model.
+
+The image keeps the base image's `CMD /bin/bash` (Distrobox relies on it). The
+Studio is an explicit command: `imagination-studio`
+(`container/entrypoint.sh`), which `scripts/strix-container-run.sh` passes.
+
+## Host prerequisites
+
+The target machine: Linux (Ubuntu 26.04), an AMD Strix Halo APU, rootless
+Podman with crun. The native recipe's kernel parameters matter here too —
+`amdgpu.gttsize=98304 ttm.pages_limit=25165824` (FastH3 holds 70–77 GB of
+GPU-visible memory; check with `tr ' ' '\n' < /proc/cmdline | grep -E
+'gttsize|pages_limit'`).
+
+The user running the container needs access to the compute device (`video` and
+`render` groups) and readable `/dev/kfd`, `/dev/dri/renderD*`:
+
+```bash
+ls -l /dev/kfd /dev/dri/renderD*        # your user can read them
+podman info 2>/dev/null | grep -i runtime   # crun, not runc: --group-add keep-groups is crun's
+```
+
+No host ROCm installation is mounted into the container: the image carries its
+own. The GPU reaches the container through `/dev/kfd` and `/dev/dri` only — no
+privileged mode, ever.
+
+## Get the image
+
+The published image is pulled **by digest**, never by an assumed `latest`. The
+digest recorded for the current build is in *Recorded image* below.
+
+```bash
+# Recorded image
+# (filled in by the first publish; the workflow summary and
+#  container/base.env's published name carry it too)
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest>
+```
+
+If the package is private (it follows the public repository, so it should be
+public), authenticate without writing secrets to disk:
+
+```bash
+podman login ghcr.io   # username + a read:packages token (a classic PAT or fine-grained token)
+```
+
+## Run it
+
+From a checkout of this repository (the helpers live in `scripts/`):
+
+```bash
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest> \
+  scripts/strix-container-run.sh
+```
+
+The helper (or the raw command it generates, `container/podman-args.sh`):
+
+- publishes **127.0.0.1:18081** → the container's 7870. Port 18080 belongs to
+  another service on the target machine and is never touched; to publish to the
+  LAN instead of loopback only, `STRIX_PUBLISH=lan`; to choose another host
+  port, `STRIX_HOST_PORT=19090`.
+- passes `--device /dev/kfd --device /dev/dri` and
+  `--group-add keep-groups` (rootless Podman + crun: the host user's
+  supplementary groups reach the devices),
+- creates and mounts the four persistent folders under `STRIX_DATA`
+  (default `~/.local/share/imagination-studio-strix`):
+
+| Host folder | Container | What lives there |
+|---|---|---|
+| `models/` | `/data/models` (`SPARK_MODELS`) | the model trees (FastH3, Qwen-Image, Music 3, Drama 3, …) |
+| `hf-cache/` | `/data/hf-cache` (`HF_HOME`) | Hugging Face cache for gated downloads and transformers |
+| `studio/` | `/data/studio` (`STUDIO_HOME`) | projects, uploads, renders, settings, **the access key** |
+| `prefix/` | `/data/prefix` (`PREFIX`) | the seeded ComfyUI, ComfyUI's user data and output, logs, triton/matplotlib caches |
+
+- stops with a 60 s grace period (`--stop-timeout 60`): the server shuts down
+  gracefully (it stops the session's ComfyUI itself), and the entrypoint runs
+  `spark/comfy.sh stop` as a safety net on the way out.
+
+Open `http://127.0.0.1:18081`. The access key is created at
+`$STRIX_DATA/studio/access-key` (0600) on first start; from another device every
+request carries it (`X-Studio-Key` header or the `/?key=…` cookie — the same
+rules as the native install, `app/access.py`). Loopback-only publishing keeps
+the machine itself key-free, as the native service is.
+
+### Models
+
+Download into the models mount with the image's own `hf` (or on the host into
+the same folder — it is ordinary files):
+
+```bash
+podman exec -it imagination-studio-strix \
+  /opt/venv/bin/hf download Comfy-Org/Qwen-Image-2.1 \
+  diffusion_models/qwen_image_2.1_turbo_bf16.safetensors \
+  text_encoders/qwen3vl_8b_int8_convrot.safetensors \
+  vae/qwen_image_2.1_vae_bf16.safetensors \
+  --local-dir /data/models/Qwen-Image-2.1-Comfy
+```
+
+Read each model's licence first (the recipe's *Model downloads* section lists
+them and their sizes). `extra_model_paths.yaml` is written at every start from
+the mounted models path, so a moved `STRIX_DATA` is picked up.
+
+### Build it yourself
+
+On the target host (rootless Podman), from a checkout:
+
+```bash
+scripts/strix-container-build.sh --smoke    # builds <published>:sha-<commit> and smoke-checks it
+```
+
+CI (`.github/workflows/container.yml`) builds the same image on every push to
+`main` and publishes **only on `workflow_dispatch`** — run it from the feature
+branch before any merge, watch it through, and record the digest it prints.
+
+## Update and rollback
+
+Both are pulls of a different recorded digest; the data folders are untouched.
+
+```bash
+# Update: pull the new digest, then re-run the helper with it.
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<new-digest>
+podman stop imagination-studio-strix
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<new-digest> \
+  scripts/strix-container-run.sh
+
+# Rollback: the previous digest, same shape.
+podman stop imagination-studio-strix
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<old-digest> \
+  scripts/strix-container-run.sh
+```
+
+The entrypoint refreshes `$PREFIX/ComfyUI` when a new image changes the pin,
+keeping `user/`, `output/` and `custom_nodes/`. A rollback to an older image
+with the older ComfyUI pin does the same in reverse. Nothing in `/data` is
+deleted by any of this.
+
+The queue's memory admission, the memory guards and the runtime floors are the
+Studio's own, unchanged: the guard reads the machine's `/proc/meminfo` (the
+container does not namespace it), so the floor under renders is the machine's,
+as on the native install. Do not give the container a `--memory` limit that
+hides the machine's memory from the guard; the Strix Halo pool is shared with
+whatever else runs, and the guards exist for that.
+
+## Distrobox
+
+The image's `CMD` is `/bin/bash`, so a Distrobox created from it works the way
+its lifecycle expects. The Studio is not a Distrobox service: start it
+explicitly (`imagination-studio`) or through the run helper above. Validating
+Distrobox on the target machine is a separate check from the Podman path and
+has not run yet.
+
+## Cockpit
+
+See [integrations/cockpit/](../integrations/cockpit/) for the status of native
+Cockpit integration. The short version: AI Toolbox Cockpit's architecture
+requires a registered Python backend (catalog, schema, registry, panels,
+command-policy tests); there is no plugin hook for an external executable.
+Until that backend exists and is validated on real hardware, the supported
+integration is the standalone path above — the existing ComfyUI panel in
+Cockpit launches an independent server and must not be presented as Studio
+integration (it would bypass the Studio's scheduling and guards).
+
+## GPU validation on the target host
+
+Three levels, kept apart — what passed at one level is never reported as the
+other:
+
+1. **Static** (`tests/test_strix_container.py`, shellcheck): pins, ignore
+   files, the generated container command. Runs in CI on every push.
+2. **Container** (`imagination-studio-smoke`, run by CI on the built image and
+   by the build helper with `--smoke`): the inherited ROCm torch (HIP support,
+   versions against `container/gpu-packages.lock`), the seeded ComfyUI pin, the
+   Studio server starting and answering `/api/state` and `/api/memory`, the
+   access key, clean SIGTERM shutdown. **No GPU is involved.**
+3. **GPU** (this section; not yet run anywhere):
+
+```bash
+# Inside the running container on the Strix Halo host:
+podman exec imagination-studio-strix imagination-studio-gpu-check
+#   /dev/kfd and /dev/dri readable; torch.version.hip set; the device named;
+#   gfx1151. Exits non-zero on any failure.
+
+# One small render through the Studio's queue (models must be on the mount):
+KEY="$(cat "$HOME/.local/share/imagination-studio-strix/studio/access-key")"
+curl -s http://127.0.0.1:18081/api/jobs -H 'Content-Type: application/json' -H "X-Studio-Key: $KEY" -d '{
+  "kind": "scout",
+  "title": "container check",
+  "params": {
+    "prompt": "a yellow kayak on a calm mountain lake at dawn, mist on the water, photograph",
+    "count": 1, "width": 1344, "height": 768, "image_model": "qwen", "seed": 31
+  }
+}'
+# Follow it: curl -s http://127.0.0.1:18081/api/jobs/<id> -H "X-Studio-Key: $KEY"
+```
+
+The native recipe's measured figures (section 7 of
+[docs/rocm-setup-recipe.md](rocm-setup-recipe.md)) are measurements of the
+*native* install; they are not results of this container and are not repeated
+here as new ones.
+
+## A systemd user unit (optional)
+
+```ini
+# ~/.config/systemd/user/imagination-studio-strix.service
+[Unit]
+Description=Imagination Studio (Strix Halo container)
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:<digest>
+ExecStart=%h/imagination-studio/scripts/strix-container-run.sh
+ExecStop=%h/.local/bin/podman-stop %h
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+```
+
+(Adapt the checkout path; `strix-container-run.sh` needs `STRIX_IMAGE` and the
+data folders under `STRIX_DATA`. The unit is a convenience, not a requirement:
+`podman run -d` via the helper works the same.)
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `permission denied` on `/dev/kfd` inside the container | The host user is not in `video`/`render`, or the runtime is not crun: `--group-add keep-groups` is what carries the groups. `podman info` shows the runtime. |
+| `torch.version.hip` is `None` in the smoke check | The image was built from a different base: rebuild from `container/base.env`'s digest; the Containerfile's first RUN step refuses a non-ROCm torch. |
+| A build step says the GPU lock drifted | The base image or a constraint changed without review: regenerate the lock from a fresh `inspect-base` inventory, review the diff, commit. Never silence the check. |
+| The container will not start: `cannot use /data/…` | The bind mounts are not owned by the user running the container (rootless Podman maps the container's root to it). The run helper creates them; if you made them by hand with another owner, fix the ownership. |
+| Studio answers but the queue refuses jobs | Read the refusal: it names what holds the memory. `GET /api/memory` (`headroom_mb`, `others`). Do not lower a floor to make a job fit. |
+| `401` from another device | The access key: `X-Studio-Key` header or `/?key=…` once. It lives in `$STRIX_DATA/studio/access-key`. |
+| Video muxing fails on a codec | The base image ships ffmpeg-free; check the smoke check's encoder note and `imageio-ffmpeg` inside the image. The native recipe's machine used a full distro ffmpeg; this gap is recorded, not fixed. |
+
+## Recorded image
+
+The digest of the image CI published from this branch, with the run that
+published it. Updated by hand from the workflow summary; the pull, run and
+rollback commands above use exactly this reference.
+
+> Not published yet — the first `workflow_dispatch` run of
+> `.github/workflows/container.yml` records it here.

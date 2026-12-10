@@ -1,0 +1,30 @@
+# The Studio server's and scripts' own Python dependencies for the Strix Halo
+# container, installed into the base image's /opt/venv under the constraints
+# generated from that image (container/make-gpu-constraints.sh). Versions follow
+# docs/rocm-setup-recipe.md (the tested ROCm install on the same APU); the torch
+# stack itself is owned by the base image and pinned by the constraints.
+#
+# torch, torchvision, torchaudio and the triton packages must never be listed
+# here: tests/test_strix_container.py refuses them. numpy comes from the base
+# image's ComfyUI install and is not pinned. Unpinned lines (cryptography,
+# pywebpush, av) follow the recipe's own command line; the build records the
+# resolved versions in the image's /opt/strix-venv-freeze.txt.
+
+# The Studio web server (scripts/app.sh -> app/server.py).
+fastapi==0.142.2
+starlette==1.7.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+
+# The recipe's pins for the ROCm install (section 3).
+huggingface_hub==1.33.0
+transformers==5.24.1
+faster-whisper==1.2.1
+pillow==12.3.0
+
+# Night-shift phone notifications (app/nightshift.py); optional at run time.
+cryptography
+pywebpush
+
+# Clip checks (app/shot.py); imported lazily, installed so the checks work.
+av

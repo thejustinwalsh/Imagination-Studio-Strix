@@ -1,6 +1,44 @@
 # Strix Halo container implementation handoff
 
-## Status — 10 December 2026
+## Status — 10 December 2026 (implementation in progress)
+
+The container path is implemented on this branch and CI-validated at the static
+level; the image has not been published yet, and no container or GPU test has
+run on hardware. What exists now:
+
+- `container/`: the derived `Containerfile` (base pinned by digest in
+  `container/base.env`, ComfyUI at the recipe's tested pin, dependency installs
+  under constraints generated from the base image itself, post-install
+  assertions), `.containerignore`/`.dockerignore`, the entrypoint
+  (`imagination-studio`: seeds the prefix, links the inherited venv, writes
+  `extra_model_paths.yaml`, sets the ROCm environment the login shell would,
+  forwards signals, stops the queue's ComfyUI on the way out), the smoke check,
+  the GPU check, the pure `podman-args.sh` command builder, the inventory and
+  lock-check scripts.
+- `scripts/strix-container-build.sh`, `scripts/strix-container-run.sh`:
+  rootless Podman helpers (Docker fallback); the run helper publishes
+  127.0.0.1:18081 by default and never touches 18080.
+- `.github/workflows/container.yml`: static checks, a base-image inventory job
+  (the record this document asks for), the build with its smoke check, and
+  publish-on-`workflow_dispatch` with an immutable `sha-<commit>` tag plus a
+  digest-verify job that pulls the published digest back and smoke-checks it.
+- `tests/test_strix_container.py`: the pins, the ignore files, the dependency
+  file (the torch stack may never appear in it), and the generated container
+  command. `docs/strix-halo-container.md`: the operator documentation, with the
+  pull/run/update/rollback commands and the three test levels kept apart.
+- Credits: kyuz0's image and toolbox are in CREDITS.md and the page's Credits.
+
+Not done yet, in order: the first CI run's base-image inventory (then
+`container/gpu-packages.lock` and the recorded inventory are committed), the
+first `workflow_dispatch` publish and its digest (recorded in
+`docs/strix-halo-container.md` "Recorded image"), the GPU validation on the
+target host, and the Cockpit decision (standalone path documented; see the
+"Cockpit support boundary" section below and the integrations/ decision in
+`docs/strix-halo-container.md`).
+
+The original preparation status follows.
+
+---
 
 Repository preparation only. No Containerfile, runtime integration, container build,
 image publication, GPU test, or Cockpit implementation has been completed.

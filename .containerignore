@@ -1,0 +1,36 @@
+# Build-context exclusions for container/Containerfile (Podman and BuildKit both
+# read this). The image carries the Studio's code and docs it serves; everything
+# else here stays in git. Deliberately excluded:
+#
+# - .git: the image has no repository, so scripts/app.sh takes its direct-server
+#   path (docs/strix-halo-container-handoff.md).
+# - samples/, docs/, tests/, mac/: media, documentation, test suites and the
+#   Apple Silicon runtime; none runs in the container.
+# - oneshot-setup*.sh / oneshot-setup*.ps1: the CUDA installers. They must never
+#   run on this platform (docs/rocm-setup-recipe.md); leaving them out of the image
+#   makes that hard to do by accident.
+# - outputs/, payload/, __pycache__/: build artefacts and caches.
+
+.git
+.github
+.gitignore
+.gitattributes
+samples/
+docs/
+tests/
+mac/
+outputs/
+payload/
+__pycache__/
+*.pyc
+.DS_Store
+oneshot-setup.sh
+oneshot-setup-cuda.sh
+oneshot-setup-spark.sh
+oneshot-setup-rtx-spark-n1x.ps1
+oneshot-setup-rtx-6000.sh
+oneshot-essential-bundle.sh
+machdep.cpu.brand_string
+TUTORIAL.md
+NOTES-track-c.md
+BRAINS.md
