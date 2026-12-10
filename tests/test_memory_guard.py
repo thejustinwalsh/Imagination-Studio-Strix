@@ -214,10 +214,12 @@ def test_every_start_of_the_server_has_the_guard_beside_it():
     managed = (ROOT / "spark/managed_comfy.py").read_text()
     assert '"memory_guard.py"), "watch", "--pid", str(pid)' in managed and "guard(server.pid, pythons)" in managed
     assert "holding {floor_mb()} MB with a plain loop" in managed  # and the same plain floor when no Python can run it
-    # the only places a server is started are comfy.sh's own `start`, which runs `run`
+    # the only places a server is started are comfy.sh's own `start`, which runs `run`;
+    # the recipe's read-only verifier (scripts/verify-rocm-recipe.sh) only searches for a
+    # running server with pgrep and its checks, it starts none.
     for path in list((ROOT / "spark").glob("*.py")) + list((ROOT / "spark").glob("*.sh")) + list((ROOT / "scripts").glob("*.sh")) + list((ROOT / "app").glob("*.py")):
         text = path.read_text()
-        assert "main.py --listen" not in text or path.name == "comfy.sh", path
+        assert "main.py --listen" not in text or path.name in {"comfy.sh", "verify-rocm-recipe.sh"}, path
 
 
 def test_the_app_refuses_before_the_job_is_queued():
