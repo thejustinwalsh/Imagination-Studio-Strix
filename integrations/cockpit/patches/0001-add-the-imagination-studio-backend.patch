@@ -1,4 +1,4 @@
-From e4d641ba41681a63ef5b43126329358b3670de58 Mon Sep 17 00:00:00 2001
+From 32540dcdccca2054066af783054ff9d9cd097d8e Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -38,8 +38,9 @@ supported one until the container is validated on Strix Halo.
  ai_toolbox_cockpit/backends/studio/server.py  | 255 ++++++++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
+ tests/test_app.py                             |   2 +-
  tests/test_studio_commands.py                 | 236 ++++++++++++++++
- 11 files changed, 1063 insertions(+), 4 deletions(-)
+ 12 files changed, 1064 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -998,6 +999,19 @@ index a49f10d..8da573d 100644
          output["backends"][backend] = shipped[backend]
      # Native USB4 checkpoints are curated here, not in the generic toolbox table.
      curated = [entry for entry in shipped["vllm"]["models"]
+diff --git a/tests/test_app.py b/tests/test_app.py
+index 4bb1a84..d4fd2fb 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -159,7 +159,7 @@ class AppMountTests(IsolatedAsyncioTestCase):
+                 def option_values(select: SearchableSelect) -> set[str]:
+                     return {value for _, value in select._options}
+ 
+-                strix_backends = {"llama_cpp", "ds4", "vllm", "comfyui", "gufo", "halogen", "maya", "loom", "radiance", "strix"}
++                strix_backends = {"llama_cpp", "ds4", "vllm", "comfyui", "gufo", "halogen", "maya", "loom", "radiance", "strix", "studio"}
+                 self.assertEqual(
+                     option_values(toolbox_backend), {"all", *strix_backends}
+                 )
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
 index 0000000..14cabe5
