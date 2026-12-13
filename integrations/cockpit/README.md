@@ -29,8 +29,9 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   a pure builder (`backends/studio/runner.py`): digest-pinned image only (a
   tag-only reference is refused), `/dev/kfd` + `/dev/dri` from the runtime
   profile with `--group-add keep-groups`, the four persistent mounts (models,
-  hf-cache, studio, prefix), one published port — **18081** by default,
-  loopback-only, never 18080 — no privileged mode, no host ROCm.
+  hf-cache, studio, prefix), and one published port — **18081** by default.
+  **Publish** accepts `loopback` (default), `lan` (all interfaces), or an exact
+  host IPv4 address. **Save Settings** remembers the bind, port and data root.
 - **Models panel** (`backends/studio/models.py`): the Studio's model trees
   (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
   with pinned repository revisions and measured byte sizes — a first-class
@@ -66,6 +67,30 @@ The installer verifies the checkout is at the pinned revision, applies
 `patches/0001-add-the-imagination-studio-backend.patch` with `git am`, and
 runs the backend's tests when a Python environment with cockpit's dependencies
 is available (it prints the command when it is not).
+
+## Update an existing patched checkout
+
+From the Studio repository on the Strix Halo host, stop Studio in Cockpit
+and quit Cockpit. Then run:
+
+```bash
+git pull --ff-only
+integrations/cockpit/remove.sh ./cockpit-studio
+integrations/cockpit/install.sh ./cockpit-studio
+```
+
+An editable install uses the updated checkout on the next launch. For a
+non-editable pipx install, run `pipx install --force ./cockpit-studio` again.
+
+If the old patch left a Studio container behind, inspect its state:
+
+```bash
+podman ps -a --filter 'name=^imagination-studio-strix$'
+```
+
+Once you've confirmed it's the old, stopped Studio container, remove it once
+with `podman rm imagination-studio-strix`. The host data folders are retained.
+New containers remove themselves on exit, freeing the name for the next Start.
 
 ## Remove
 
