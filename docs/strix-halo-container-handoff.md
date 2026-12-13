@@ -15,8 +15,9 @@ the verify job pulls the published digest back.
 48608965333, from `17e5b65`) was superseded by run 48626990849 (from `f1dd2c2`),
 which adds the pinned ffmpeg (BtbN 9.1, `container/ffmpeg-pin.env`, SHA256-verified
 at build time, libx264/libx265 gated exactly) the Studio's concat/Finish/HDR/line-art
-paths need. The current image is
-`ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:625f77a6…` (full reference,
+paths need. Run 49173249468 (from `31f9355`) adds Blender and automatic
+Graphics setup. The current image is
+`ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb892458…` (full reference,
 tag and run link in `docs/strix-halo-container.md` "Recorded image"); the package is
 public (anonymous pulls verified against the registry), and the run's verify job
 pulled the digest back and re-ran the smoke check on the published artifact. The
