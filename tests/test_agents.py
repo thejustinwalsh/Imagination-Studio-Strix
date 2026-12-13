@@ -611,6 +611,20 @@ def test_only_this_computer_may_use_them(fake):
     assert away.get("/api/brains").status_code == 403 and away.post("/api/agent/tasks", json={"prompt": "x"}).status_code == 403
 
 
+def test_agent_dns_opt_in_requires_the_key_and_keeps_tool_config_local(fake, monkeypatch):
+    monkeypatch.setenv("STUDIO_ACCESS_KEY", "on")
+    monkeypatch.setenv("STUDIO_ALLOWED_HOSTS", "studio.example.invalid,other.example.invalid")
+    monkeypatch.setenv("STUDIO_AGENT_HOST", "studio.example.invalid")
+    host = "studio.example.invalid"
+    key = server.ACCESS_KEY
+    assert client.get("/api/agent/threads", headers={"host": host}).status_code == 401
+    headers = {"host": host, "x-studio-key": key}
+    assert client.get("/api/agent/threads", headers=headers).status_code == 200
+    assert client.get("/api/agent/threads", headers={**headers, "host": "other.example.invalid"}).status_code == 403
+    assert client.get("/api/agent/threads", headers={**headers, "sec-fetch-site": "cross-site"}).status_code == 403
+    assert client.post("/api/agent/tools", headers=headers, json={}).status_code == 403
+
+
 def test_the_update_check_does_not_wait_on_agents(fake, monkeypatch):
     monkeypatch.setenv("STUDIO_GPU_LOCK", str(fake["tmp"] / "no-lock"))
     assert server.update_busy() is False

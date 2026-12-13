@@ -124,7 +124,7 @@ section "Studio server and automatic Graphics setup"
 imagination-studio > "$DATA/server.log" 2>&1 &
 SERVER=$!
 UP=0
-for _ in $(seq 1 270); do
+for _ in $(seq 1 400); do
   if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/state" -o "$DATA/state.json" 2>/dev/null; then UP=1; break; fi
   kill -0 "$SERVER" 2>/dev/null || break
   sleep 1
@@ -132,6 +132,15 @@ done
 if [ "$UP" = 1 ]; then
   ok "GET /api/state answered"
   if grep -q '"version"' "$DATA/state.json"; then ok "state carries a version"; else bad "state JSON has no version"; fi
+  section "Agent CLIs (no provider sign-in)"
+  for CLI in claude codex; do
+    if VERSION="$(timeout 30 imagination-studio-agent "$CLI" --version 2>&1)"; then
+      ok "$CLI runs ($VERSION)"
+    else
+      bad "$CLI did not start: $VERSION"
+      sed 's/^/    /' "$PREFIX/agent-bootstrap.log"
+    fi
+  done
   section "Graphics (headless title render through the Studio queue)"
   if "$PY" - "$SMOKE_PORT" "$STUDIO_HOME" <<'PYTHON'
 import json
@@ -185,7 +194,7 @@ PYTHON
     sed 's/^/    /' "$PREFIX/graphics-bootstrap.log"
   fi
 else
-  bad "server did not answer /api/state within 270 s"
+  bad "server did not answer /api/state within 400 s"
   tail -20 "$DATA/server.log" | sed 's/^/    /'
 fi
 if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/memory" -o /dev/null 2>/dev/null; then

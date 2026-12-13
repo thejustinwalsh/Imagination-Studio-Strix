@@ -420,6 +420,14 @@ installer downloads its pieces from the author's own page, at the version named 
   <https://src.fedoraproject.org/rpms/blender/>. `rpm -q --qf '%{SOURCERPM}\n' blender` identifies the
   exact Fedora source package used in an image.
 
+## Claude Code and Codex CLI
+
+- The image includes OpenAI’s Codex CLI from `@openai/codex` (Apache-2.0):
+  <https://github.com/openai/codex>.
+- Anthropic’s Claude Code is installed from `@anthropic-ai/claude-code` into the
+  operator’s volume at startup, under Anthropic’s terms. It is not redistributed
+  in the public image: <https://github.com/anthropics/claude-code>.
+
 ## Geist and Instrument Serif
 
 - **Geist** and **Geist Mono**, Copyright 2024 The Geist Project Authors, <https://github.com/vercel/geist-font>.

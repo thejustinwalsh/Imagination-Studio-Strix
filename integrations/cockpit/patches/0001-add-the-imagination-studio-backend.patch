@@ -1,4 +1,4 @@
-From bdcc203ca6a171d5196b18204d9899b42967df30 Mon Sep 17 00:00:00 2001
+From fa2c417d3d7d482ed7d2dedab36ba949cf00bbc3 Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -39,14 +39,14 @@ supported one until the container is validated on Strix Halo.
  ai_toolbox_cockpit/backends/registry.py       |   3 +
  .../backends/studio/__init__.py               |   1 +
  .../backends/studio/model_manager.py          | 194 +++++++++++
- ai_toolbox_cockpit/backends/studio/models.py  | 179 +++++++++++
- ai_toolbox_cockpit/backends/studio/runner.py  | 178 ++++++++++
- ai_toolbox_cockpit/backends/studio/server.py  | 271 ++++++++++++++++
+ ai_toolbox_cockpit/backends/studio/models.py  | 179 ++++++++++
+ ai_toolbox_cockpit/backends/studio/runner.py  | 189 +++++++++++
+ ai_toolbox_cockpit/backends/studio/server.py  | 279 ++++++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
  tests/test_app.py                             |  34 +-
- tests/test_studio_commands.py                 | 303 ++++++++++++++++++
- 12 files changed, 1370 insertions(+), 5 deletions(-)
+ tests/test_studio_commands.py                 | 311 ++++++++++++++++++
+ 12 files changed, 1397 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -705,10 +705,10 @@ index 0000000..10401a6
 +        )
 diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
 new file mode 100644
-index 0000000..9aff623
+index 0000000..9a0e901
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/runner.py
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,189 @@
 +"""Pure command builders for the Imagination Studio Strix Halo container.
 +
 +The container is the deployment docs/strix-halo-container.md describes in
@@ -814,6 +814,13 @@ index 0000000..9aff623
 +    return ",".join(hosts)
 +
 +
++def normalize_agent_host(value: str, allowed_hosts: str) -> str:
++    host = normalize_allowed_hosts(value)
++    if host and host not in normalize_allowed_hosts(allowed_hosts).split(","):
++        raise ValueError("Agent access hostname must be one exact name from Allowed DNS names.")
++    return host
++
++
 +def _name(name: str) -> str:
 +    if not isinstance(name, str) or not _NAME.fullmatch(name):
 +        raise ValueError(f"Invalid container name {name!r}.")
@@ -842,6 +849,7 @@ index 0000000..9aff623
 +    host_port: int = DEFAULT_HOST_PORT,
 +    publish: str = "loopback",
 +    allowed_hosts: str = "",
++    agent_host: str = "",
 +    name: str = CONTAINER_NAME,
 +    detach: bool = True,
 +    engine_args: tuple[str, ...] | list[str] = (),
@@ -858,6 +866,7 @@ index 0000000..9aff623
 +    _host_port(host_port)
 +    bind = publish_address(publish)
 +    allowed_hosts = normalize_allowed_hosts(allowed_hosts)
++    agent_host = normalize_agent_host(agent_host, allowed_hosts)
 +    _name(name)
 +
 +    command: list[str] = [engine, "run"]
@@ -871,6 +880,8 @@ index 0000000..9aff623
 +    command.extend(["--publish", f"{bind}:{host_port}:{CONTAINER_PORT}"])
 +    if allowed_hosts:
 +        command.extend(["--env", f"STUDIO_ALLOWED_HOSTS={allowed_hosts}"])
++    if agent_host:
++        command.extend(["--env", f"STUDIO_AGENT_HOST={agent_host}"])
 +    command.extend([image, STUDIO_COMMAND])
 +    return command
 +
@@ -889,10 +900,10 @@ index 0000000..9aff623
 +    return [engine, "ps", "--filter", f"name={name}", "--format", "{{.State.Status}}"]
 diff --git a/ai_toolbox_cockpit/backends/studio/server.py b/ai_toolbox_cockpit/backends/studio/server.py
 new file mode 100644
-index 0000000..13ca82e
+index 0000000..88b414a
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/server.py
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,279 @@
 +"""Imagination Studio server UI: the Strix Halo container, start to stop.
 +
 +The panel owns the container's lifecycle only — pull, run, stop, status — with
@@ -930,6 +941,7 @@ index 0000000..13ca82e
 +    build_stop_cmd,
 +    default_data_root,
 +    normalize_allowed_hosts,
++    normalize_agent_host,
 +    publish_address,
 +)
 +
@@ -970,6 +982,9 @@ index 0000000..13ca82e
 +                yield Label("Allowed DNS names", id="studio-allowed-hosts-label", classes="inline-label")
 +                yield Input(placeholder="studio.example.invalid", id="studio-allowed-hosts")
 +            with Horizontal(classes="inline-row"):
++                yield Label("Agent access hostname", id="studio-agent-host-label", classes="inline-label")
++                yield Input(placeholder="Off unless set to an allowed DNS name", id="studio-agent-host")
++            with Horizontal(classes="inline-row"):
 +                yield Label("Data root", id="studio-data-root-label", classes="inline-label")
 +                yield Input(placeholder="Data root", id="studio-data-root")
 +            yield Static(
@@ -996,6 +1011,7 @@ index 0000000..13ca82e
 +        self.query_one("#studio-publish", Input).value = str(settings.get("publish", "loopback"))
 +        self.query_one("#studio-port", Input).value = str(settings.get("host_port", DEFAULT_HOST_PORT))
 +        self.query_one("#studio-allowed-hosts", Input).value = str(settings.get("allowed_hosts", ""))
++        self.query_one("#studio-agent-host", Input).value = str(settings.get("agent_host", ""))
 +        self.query_one("#studio-data-root", Input).value = str(
 +            settings.get("data_root", default_data_root().data_root))
 +        self.refresh_platform(self.platform_id)
@@ -1043,12 +1059,14 @@ index 0000000..13ca82e
 +            publish = self.query_one("#studio-publish", Input).value.strip()
 +            publish_address(publish)
 +            allowed_hosts = normalize_allowed_hosts(self.query_one("#studio-allowed-hosts", Input).value)
++            agent_host = normalize_agent_host(self.query_one("#studio-agent-host", Input).value, allowed_hosts)
 +            self._create_folders(paths)
 +        except (OSError, ValueError) as error:
 +            self.notify(f"Could not save Studio settings: {error}", severity="error")
 +            return
 +        saved = save_backend_settings("studio", {
 +            "data_root": str(paths.data_root), "host_port": host_port, "publish": publish, "allowed_hosts": allowed_hosts,
++            "agent_host": agent_host,
 +        })
 +        self.notify("Studio settings saved." if saved else "Could not save Studio settings.",
 +                    severity="information" if saved else "error")
@@ -1118,6 +1136,7 @@ index 0000000..13ca82e
 +                host_port=host_port,
 +                publish=publish,
 +                allowed_hosts=self.query_one("#studio-allowed-hosts", Input).value,
++                agent_host=self.query_one("#studio-agent-host", Input).value,
 +                engine_args=list(profile.engine_args),
 +            )
 +        except ValueError as error:
@@ -1266,10 +1285,10 @@ index 4bb1a84..024d720 100644
              models_dir = Path(temporary)
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
-index 0000000..46beaab
+index 0000000..88e1a28
 --- /dev/null
 +++ b/tests/test_studio_commands.py
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,311 @@
 +"""Command-policy tests for the Imagination Studio backend.
 +
 +The container commands are asserted exactly — flags, mounts, ports, the
@@ -1394,6 +1413,14 @@ index 0000000..46beaab
 +    for host in ("https://studio.example.invalid", "studio.example.invalid:18081", "*.example.invalid"):
 +        with pytest.raises(ValueError, match="DNS hostnames"):
 +            build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), allowed_hosts=host)
++
++
++def test_run_command_requires_explicit_dns_name_for_agents(tmp_path):
++    options = {"engine": "podman", "paths": StudioPaths(tmp_path), "allowed_hosts": "studio.example.invalid"}
++    assert "STUDIO_AGENT_HOST=studio.example.invalid" in build_run_cmd(
++        **options, agent_host="studio.example.invalid")
++    with pytest.raises(ValueError, match="Agent access hostname"):
++        build_run_cmd(**options, agent_host="other.example.invalid")
 +
 +
 +def test_run_command_foreground_without_detach(tmp_path):

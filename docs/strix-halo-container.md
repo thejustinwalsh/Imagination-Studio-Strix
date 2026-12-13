@@ -129,6 +129,30 @@ still needs a separate device and render check on the Strix host.
 | Optional picture models, H3 variants, character swap, upscale and removal | Additional weights and any required node packs are outside the four Cockpit download entries. Some routes require a newer ComfyUI or separate setup. |
 | Local Bolt engine, LoRA training, NVIDIA TensorFold engines | No Strix container setup or qualification. The CUDA engines are not the ROCm render path. |
 
+### Claude Code and Codex in the Agent tab
+
+The image includes a pinned Codex CLI. On first start it installs pinned
+Claude Code from Anthropic’s npm package into `<Data root>/prefix/agent-cli`.
+Both CLIs keep their provider sign-ins in that directory, outside the
+Studio’s project and media folder.
+
+For the Agent tab on a private DNS URL, set **Agent access hostname** in
+Cockpit’s Studio server panel to one exact name already in **Allowed DNS
+names**, save, then restart Studio. Open that URL, authenticate with the
+Studio access key, and choose **Connect** on either Agent card. Provider login
+is separate from the Studio key. Share the key only with people allowed to
+use those agent sessions. Tool configuration and SSH linking remain local.
+
+To update both CLIs while no conversation is running:
+
+```bash
+podman exec imagination-studio-strix imagination-studio-agent update
+```
+
+This installs current npm releases into the persistent directory. Studio
+prefers them to the image’s baseline without an image rebuild. The next
+turn uses the updated CLIs, and credentials aren’t changed by the update.
+
 ## Host prerequisites
 
 The target machine: Linux (Ubuntu 26.04), an AMD Strix Halo APU, rootless

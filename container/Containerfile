@@ -138,9 +138,18 @@ RUN set -eux; \
     rpm -q chromium-headless blender; \
     test -x "$(command -v node)"
 
+# Codex is the immutable fallback. npm updates on the operator's volume take
+# precedence; Claude Code is provisioned from npm on the operator's volume.
+RUN set -eux; \
+    npm_config_cache=/tmp/studio-agent-npm npm install --global --prefix /opt/studio-agent-cli \
+      --no-audit --no-fund @openai/codex@0.177.4; \
+    /opt/studio-agent-cli/bin/codex --version; \
+    rm -rf /tmp/studio-agent-npm
+
 # 7. The Studio is an explicit command; the base image's CMD stays /bin/bash.
 RUN set -eux; \
     install -m 0755 /opt/studio/container/entrypoint.sh /usr/local/bin/imagination-studio; \
+    install -m 0755 /opt/studio/container/agent-cli.sh /usr/local/bin/imagination-studio-agent; \
     install -m 0755 /opt/studio/container/smoke.sh /usr/local/bin/imagination-studio-smoke; \
     install -m 0755 /opt/studio/container/gpu-check.sh /usr/local/bin/imagination-studio-gpu-check
 

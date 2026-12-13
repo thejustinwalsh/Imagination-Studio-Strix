@@ -37,6 +37,9 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   restart Studio, then open `http://studio.example.invalid:18081`. This allows
   the name without changing the bind address or bypassing the access key.
   The key is in `studio/access-key` under your configured data root.
+  To enable the Agent tab on the DNS URL, enter the same name in **Agent
+  access hostname**, save and restart Studio. This additionally requires the
+  access key for Agent requests over that hostname.
 - **Models panel** (`backends/studio/models.py`): the Studio's model trees
   (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
   with pinned repository revisions and measured byte sizes — a first-class

@@ -666,7 +666,7 @@ function cnAdvance(id) { const d = CN.data[id], b = cnBrain(id), tried = CN.trie
   if (d.verify && d.verify.ok && !d.default && !d.default_ready && !tried.default) { tried.default = true; cnDefault(id); }
   cnWatch(); }
 const cnName = id => { const b = ((BR.data && BR.data.backends) || []).find(x => x.id === id); return b ? b.label : id || "Another brain"; };
-const cnBrain = id => ((BR.data && BR.data.backends) || []).find(x => x.id === id) || (CN.data[id] ? { id, label: CN.data[id].label, kind: "cli", found: CN.data[id].find && CN.data[id].find.found, where: CN.data[id].where, signin_flow: "pty" } : null);
+const cnBrain = id => ((BR.data && BR.data.backends) || []).find(x => x.id === id) || (CN.data[id] ? { id, label: CN.data[id].label || cnName(id), kind: "cli", found: CN.data[id].find && CN.data[id].find.found, where: CN.data[id].where, signin_flow: "pty" } : null);
 async function cnSignin(id, extra) { const b = cnBrain(id); if (!b) return;
   const body = { ...(extra || {}) }; if (id === "codex" && (!cnHere() || cnWhere(b))) body.device = true;  // a localhost callback only reaches a browser on this computer
   BR.sign[id] = { state: "starting", lines: [] }; cnRedraw();

@@ -428,6 +428,8 @@ machine; none of their code ships in this pack.
   the ggml contributors) — the local model servers a brain or a local agent may be.
 - **Siddharth Ahuja** — **blender-mcp**, the Blender bridge an agent works through; the **Blender Foundation** —
   **Blender**, included in the Strix Halo container from **Fedora**.
+- The Strix Halo container ships **OpenAI**’s **Codex CLI** and installs **Anthropic**’s **Claude Code**
+  into the operator’s mounted runtime directory.
 - The **LobeHub** icon set — the agents' marks on the page (unofficial, MIT; `app/static/brand/THIRD-PARTY-MARKS.md`).
 
 ## The native Windows CUDA tier (RTX Spark N1X): TensorFold on Windows, NVIDIA, Microsoft, Zig

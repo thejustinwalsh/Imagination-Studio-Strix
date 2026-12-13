@@ -58,6 +58,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 
+import access
 import slate  # the brain's local server lookup and CLI folders, beside this file
 import bolt  # NVIDIA Nemotron 3.5 Bolt as the Studio's own engine: the local brain when no other server is set
 
@@ -4014,11 +4015,17 @@ def tool_reach(config: dict | None = None) -> dict:
 
 # ---------- the routes ----------
 
-def local(request: Request, mutation: bool = False):
-    # Brains and agents run programs with the user's sign-ins: this computer or its Tailscale address only (as updates.py).
+def local(request: Request, mutation: bool = False, *, over_lan: bool = False):
+    # Agent access is local by default. An operator can opt one Studio
+    # hostname in, but every request there must present the access key.
     host = request.url.hostname or ""
-    if not request.client or request.client.host not in ("127.0.0.1", "::1", "testclient") or not (
-            host in ("localhost", "127.0.0.1", "::1", "testserver") or host.endswith(".ts.net")):
+    local_client = request.client and request.client.host in ("127.0.0.1", "::1", "testclient") and (
+        host in ("localhost", "127.0.0.1", "::1", "testserver") or host.endswith(".ts.net"))
+    agent_host = os.environ.get("STUDIO_AGENT_HOST", "").rstrip(".").lower()
+    if not local_client and not (
+        over_lan and agent_host and host.rstrip(".").lower() == agent_host and HOME is not None and access.enabled()
+        and access.allowed(request.headers, os.environ.get("PORT", "7870"), access.read(HOME))
+    ):
         raise HTTPException(403, "Set up brains and agents on this computer or through its Tailscale address.")
     origin = request.headers.get("origin")
     if request.headers.get("sec-fetch-site") == "cross-site" or (origin and urlsplit(origin).netloc != request.headers.get("host")):
@@ -4044,7 +4051,7 @@ def attach(home: Path) -> APIRouter:
 
     @router.get("/api/brains")
     def brains(request: Request, endpoint: str = ""):
-        local(request)
+        local(request, over_lan=True)
         config = saved_settings()
         return {"backends": detect(config, endpoint), "settings": config, "default": config["default"],
                 "automatic": default_automatic()}  # nobody chose: a local server that answers leads, else Claude Code
@@ -4088,32 +4095,32 @@ def attach(home: Path) -> APIRouter:
 
     @router.get("/api/brains/{backend}/status")
     def brain_status(backend: str, request: Request):
-        local(request)
+        local(request, over_lan=backend in ("claude", "codex"))
         return status_of(backend)
 
     @router.post("/api/brains/{backend}/signin")
     def brain_signin(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return start_signin(backend, body)
 
     @router.get("/api/brains/{backend}/signin")
     def brain_signin_state(backend: str, request: Request):
-        local(request)
+        local(request, over_lan=backend in ("claude", "codex"))
         return signin_of(backend)
 
     @router.post("/api/brains/{backend}/signin/code")
     def brain_signin_code(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return send_code(backend, body)
 
     @router.post("/api/brains/{backend}/signin/cancel")
     def brain_signin_cancel(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return cancel_signin(backend)
 
     @router.post("/api/brains/{backend}/signout")
     def brain_signout(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return sign_out(backend, body)
 
     # Connect: the checklist's state, the installer, one real answer, the default; linking another computer
@@ -4144,7 +4151,7 @@ def attach(home: Path) -> APIRouter:
 
     @router.get("/api/brains/{backend}/connect")
     def brain_connect(backend: str, request: Request):
-        local(request)
+        local(request, over_lan=backend in ("claude", "codex"))
         return connect_of(backend)
 
     @router.get("/api/brains/{backend}/install")
@@ -4163,17 +4170,17 @@ def attach(home: Path) -> APIRouter:
 
     @router.post("/api/brains/{backend}/verify")
     def brain_verify(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return verify(backend)
 
     @router.post("/api/brains/{backend}/default")
     def brain_default(backend: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=backend in ("claude", "codex"))
         return make_default(backend, body)
 
     @router.get("/api/agent/tools")
     def list_tools(request: Request):
-        local(request)
+        local(request, over_lan=True)
         return {"tools": tools(), "unreachable": tool_reach()}
 
     @router.post("/api/agent/tools")
@@ -4193,35 +4200,35 @@ def attach(home: Path) -> APIRouter:
 
     @router.post("/api/agent/tasks")
     def new_task(body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         return submit(body)
 
     @router.get("/api/agent/tasks")
     def list_tasks(request: Request):
-        local(request)
+        local(request, over_lan=True)
         return {"tasks": [public(t, log=False) for t in sorted(tasks.values(), key=lambda t: -t["created"])]}
 
     @router.get("/api/agent/tasks/{task_id}")
     def one_task(task_id: str, request: Request):
-        local(request)
+        local(request, over_lan=True)
         if task_id not in tasks:
             raise HTTPException(404, "no such task")
         return public(tasks[task_id])
 
     @router.post("/api/agent/tasks/{task_id}/cancel")
     def cancel_task(task_id: str, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         return cancel(task_id)
 
     # the Agent room: conversations whose turns are tasks (POST /api/agent/tasks with a `thread` continues one too)
     @router.get("/api/agent/threads")
     def list_threads(request: Request):
-        local(request)
+        local(request, over_lan=True)
         return {"threads": [summary(t) for t in sorted(threads.values(), key=lambda t: -t["updated"])]}
 
     @router.post("/api/agent/threads")
     def start_thread(body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         if body.get("thread"):
             raise HTTPException(400, "a new conversation has no thread yet: post to /api/agent/threads/{id}/messages")
         task = submit(body)
@@ -4229,31 +4236,31 @@ def attach(home: Path) -> APIRouter:
 
     @router.get("/api/agent/threads/{thread_id}")
     def one_thread(thread_id: str, request: Request):
-        local(request)
+        local(request, over_lan=True)
         return thread_public(thread_of(thread_id))
 
     @router.post("/api/agent/threads/{thread_id}")
     def change_thread(thread_id: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         return rename_thread(thread_id, body)
 
     @router.delete("/api/agent/threads/{thread_id}")
     def remove_thread(thread_id: str, request: Request):
-        local(request)
+        local(request, over_lan=True)
         if request.headers.get("sec-fetch-site") not in (None, "same-origin"):
             raise HTTPException(403, "Open the Studio page to use brains and agents.")
         return forget_thread(thread_id)
 
     @router.post("/api/agent/threads/{thread_id}/messages")
     def reply(thread_id: str, body: dict, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         thread_of(thread_id)
         task = submit({**body, "thread": thread_id})
         return {"thread": thread_public(threads[thread_id]), "task": task}
 
     @router.post("/api/agent/threads/{thread_id}/cancel")
     def stop_thread(thread_id: str, request: Request):
-        local(request, True)
+        local(request, True, over_lan=True)
         thread = thread_of(thread_id)
         for task_id in list(thread.get("next") or []):  # Stop stops what waits too
             cancel(task_id)

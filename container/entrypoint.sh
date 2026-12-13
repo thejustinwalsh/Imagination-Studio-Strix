@@ -137,6 +137,12 @@ if [ "${1:-}" = "--prepare-only" ]; then
   exit 0
 fi
 
+# shellcheck source=container/agent-env.sh
+. "$STUDIO_DIR/container/agent-env.sh"
+if ! timeout -k 5 120 imagination-studio-agent bootstrap > "$PREFIX/agent-bootstrap.log" 2>&1; then
+  say "Agent setup did not finish; see $PREFIX/agent-bootstrap.log. Studio will retry on the next start."
+fi
+
 # Reuse a verified install on restart. Keep first-run npm work bounded and
 # leave the rest of Studio available if the package registry is unreachable.
 GRAPHICS_LOG="$PREFIX/graphics-bootstrap.log"
