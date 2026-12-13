@@ -412,6 +412,14 @@ installer downloads its pieces from the author's own page, at the version named 
   checked against nodejs.org) into `$PREFIX/graphics/node`, for HyperFrames only. Nothing is installed system-wide.
   The Strix Halo container uses that same installer to include Node under `/opt/studio-graphics/node`.
 
+## Blender (Blender Foundation)
+
+- The Strix Halo image includes the unmodified Fedora Blender RPM (GPL-2.0-or-later), with notices provided by
+  the package. The Fedora package and corresponding source are at
+  <https://packages.fedoraproject.org/pkgs/blender/blender/> and
+  <https://src.fedoraproject.org/rpms/blender/>. `rpm -q --qf '%{SOURCERPM}\n' blender` identifies the
+  exact Fedora source package used in an image.
+
 ## Geist and Instrument Serif
 
 - **Geist** and **Geist Mono**, Copyright 2024 The Geist Project Authors, <https://github.com/vercel/geist-font>.

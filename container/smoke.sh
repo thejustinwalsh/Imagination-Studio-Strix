@@ -111,11 +111,20 @@ if ffmpeg -hide_banner -h decoder=h264_vaapi > /dev/null 2>&1; then
   echo "  INFO VAAPI decoders available (GPU decode capable; the Studio encodes on CPU for now)"
 fi
 
-section "Studio server"
-( cd "$STUDIO_DIR" && exec bash scripts/app.sh ) > "$DATA/server.log" 2>&1 &
+section "Blender (headless process, no GPU required)"
+if timeout 45 blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+     --python-expr 'import bpy; assert bpy.context.scene is not None' > "$DATA/blender.log" 2>&1; then
+  ok "Blender loads a scene in background mode"
+else
+  bad "Blender could not load a scene in background mode"
+  sed 's/^/    /' "$DATA/blender.log"
+fi
+
+section "Studio server and automatic Graphics setup"
+imagination-studio > "$DATA/server.log" 2>&1 &
 SERVER=$!
 UP=0
-for _ in $(seq 1 90); do
+for _ in $(seq 1 270); do
   if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/state" -o "$DATA/state.json" 2>/dev/null; then UP=1; break; fi
   kill -0 "$SERVER" 2>/dev/null || break
   sleep 1
@@ -124,9 +133,7 @@ if [ "$UP" = 1 ]; then
   ok "GET /api/state answered"
   if grep -q '"version"' "$DATA/state.json"; then ok "state carries a version"; else bad "state JSON has no version"; fi
   section "Graphics (headless title render through the Studio queue)"
-  if timeout 300 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --no-test > "$DATA/graphics-setup.log" 2>&1 &&
-     timeout 60 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --verify >> "$DATA/graphics-setup.log" 2>&1 &&
-     "$PY" - "$SMOKE_PORT" "$STUDIO_HOME" <<'PYTHON'
+  if "$PY" - "$SMOKE_PORT" "$STUDIO_HOME" <<'PYTHON'
 import json
 import subprocess
 import sys
@@ -175,10 +182,10 @@ PYTHON
     ok "Graphics rendered a three-second 320x180 title"
   else
     bad "Graphics title render or runtime check"
-    sed 's/^/    /' "$DATA/graphics-setup.log"
+    sed 's/^/    /' "$PREFIX/graphics-bootstrap.log"
   fi
 else
-  bad "server did not answer /api/state within 90 s"
+  bad "server did not answer /api/state within 270 s"
   tail -20 "$DATA/server.log" | sed 's/^/    /'
 fi
 if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/memory" -o /dev/null 2>/dev/null; then

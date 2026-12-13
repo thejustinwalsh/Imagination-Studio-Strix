@@ -137,6 +137,19 @@ if [ "${1:-}" = "--prepare-only" ]; then
   exit 0
 fi
 
+# Reuse a verified install on restart. Keep first-run npm work bounded and
+# leave the rest of Studio available if the package registry is unreachable.
+GRAPHICS_LOG="$PREFIX/graphics-bootstrap.log"
+if ! timeout -k 5 20 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --verify > "$GRAPHICS_LOG" 2>&1; then
+  say "setting up Graphics in the runtime prefix (log: $GRAPHICS_LOG)"
+  if timeout -k 5 180 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --no-test >> "$GRAPHICS_LOG" 2>&1 &&
+     timeout -k 5 20 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --verify >> "$GRAPHICS_LOG" 2>&1; then
+    say "Graphics is ready"
+  else
+    say "Graphics setup did not finish; see $GRAPHICS_LOG. Studio will retry on the next start."
+  fi
+fi
+
 say "Imagination Studio (Strix Halo container): http://${HOST}:${PORT}"
 say "data: models $SPARK_MODELS · projects/renders $STUDIO_HOME · caches $HF_HOME · runtime $PREFIX"
 

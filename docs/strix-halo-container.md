@@ -104,19 +104,20 @@ Studio is an explicit command: `imagination-studio`
 
 ### Graphics and other feature dependencies
 
-The Graphics-enabled image includes Node and Fedora’s headless Chromium.
-After starting that image from Cockpit, run this once on the Strix host and
-reload **Edit → Graphics**:
+The image includes Node, headless Chromium and Blender. Start Studio in
+Cockpit as usual. On first start the container installs the pinned
+HyperFrames and GSAP packages into `<Data root>/prefix/graphics`, then
+**Edit → Graphics** is ready. Later starts reuse that directory; you don’t
+need a setup command or any host packages. First start needs access to the
+npm registry. If setup can’t finish, Studio still starts and retries on the
+next start. See `<Data root>/prefix/graphics-bootstrap.log`.
 
-```bash
-podman exec imagination-studio-strix bash /opt/studio/scripts/setup-graphics.sh --no-test
-```
-
-The installer downloads the pinned HyperFrames and GSAP packages into
-`<Data root>/prefix/graphics`, which persists across container replacement.
-No host Node or browser installation is required. Container CI installs the
-packages into a scratch prefix, queues a three-second title, and checks the
-resulting MP4 with ffprobe.
+Container CI exercises that startup path against an empty prefix, queues a
+three-second title, checks the MP4 with ffprobe, and verifies Blender loads a
+scene in background mode. The Blender executable is available in the same
+container; this doesn’t start an MCP session or a desktop window. Cockpit
+already passes `/dev/dri` and `/dev/kfd` through. Cycles HIP on `gfx1151`
+still needs a separate device and render check on the Strix host.
 
 | Feature | What the Strix image and Cockpit provide |
 |---|---|
@@ -124,6 +125,7 @@ resulting MP4 with ffprobe.
 | Graphics captions | Graphics runtime plus speech transcription. `faster-whisper` is installed; uncached speech can need a Whisper model download. The title smoke does not test transcription. |
 | Finish (Tesseract) | The encoder is present; the separately licensed `tsrct` and converter are not bundled. |
 | Motion Previs analysis, sound effects and Foley | The image does not provision Motion Previs’s optional analysis environment or the Stable Audio and MMAudio weights and node packs. |
+| Blockout | Studio can import Blockout’s shot exports. The separate Blockout scene editor is a desktop app and is not started by the Studio container. |
 | Optional picture models, H3 variants, character swap, upscale and removal | Additional weights and any required node packs are outside the four Cockpit download entries. Some routes require a newer ComfyUI or separate setup. |
 | Local Bolt engine, LoRA training, NVIDIA TensorFold engines | No Strix container setup or qualification. The CUDA engines are not the ROCm render path. |
 

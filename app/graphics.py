@@ -31,7 +31,6 @@ from pathlib import Path
 KINDS = ("graphics",)
 HYPERFRAMES = "0.8.186"   # the pinned hyperframes (scripts/setup-graphics.sh installs this one)
 GSAP = "3.14.2"
-STRIX_SETUP = "podman exec imagination-studio-strix bash /opt/studio/scripts/setup-graphics.sh --no-test"
 WINDOWS = sys.platform == "win32"
 WINDOWS_TEMPLATES = ("title", "lower-third", "kinetic", "slideshow", "music-video", "explainer")
 WINDOWS_SECONDS = 10
@@ -194,7 +193,7 @@ def ready() -> dict:
                 why = ""
     strix = os.environ.get("STUDIO_STRIX_CONTAINER") == "1"
     if why and strix:
-        why += f": on the Strix Halo host, run `{STRIX_SETUP}` and reload the Graphics tab."
+        why += ": the container sets up Graphics at startup. See prefix/graphics-bootstrap.log under your data root."
     elif why and WINDOWS:
         why += ": run `powershell -ExecutionPolicy Bypass -File scripts\\setup-windows-graphics.ps1`."
     elif why:
@@ -202,7 +201,7 @@ def ready() -> dict:
     return {"ok": not why, "node": node, "node_version": node_said if node else None, "hyperframes": version,
             "pinned": HYPERFRAMES, "browser": found, "gsap": gsap_file().is_file(), "ffmpeg": ffmpeg, "why": why or None,
             "runtime_updated": runtime_updated, "qualified": qualified if WINDOWS else not why,
-            **({"setup": STRIX_SETUP} if strix else {})}
+            **({"setup": None} if strix else {})}
 
 
 WINDOWS_QUALIFICATION_CONTRACT = 1

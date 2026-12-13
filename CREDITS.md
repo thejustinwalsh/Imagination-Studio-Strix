@@ -427,7 +427,7 @@ machine; none of their code ships in this pack.
 - **Ollama**, **LM Studio**, **vLLM**, **SGLang** (the SGLang team and LMSYS) and **llama.cpp** (Georgi Gerganov and
   the ggml contributors) — the local model servers a brain or a local agent may be.
 - **Siddharth Ahuja** — **blender-mcp**, the Blender bridge an agent works through; the **Blender Foundation** —
-  **Blender**.
+  **Blender**, included in the Strix Halo container from **Fedora**.
 - The **LobeHub** icon set — the agents' marks on the page (unofficial, MIT; `app/static/brand/THIRD-PARTY-MARKS.md`).
 
 ## The native Windows CUDA tier (RTX Spark N1X): TensorFold on Windows, NVIDIA, Microsoft, Zig
