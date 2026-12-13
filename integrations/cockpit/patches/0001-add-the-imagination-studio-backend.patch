@@ -1,4 +1,4 @@
-From 8c5885150b3e9c5d3437c0201db3e620a23ca150 Mon Sep 17 00:00:00 2001
+From f1be8e97c02c9252102c3e1f4f37b6f9134599ad Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -34,19 +34,19 @@ A registered Python backend for the Imagination Studio Strix Halo container
 Experimental: no hardware validation yet. The standalone path remains the
 supported one until the container is validated on Strix Halo.
 ---
- ai_toolbox_cockpit/assets/models.json         | 177 +++++++++++
+ ai_toolbox_cockpit/assets/models.json         | 177 ++++++++++
  ai_toolbox_cockpit/assets/toolboxes.json      |  23 +-
  ai_toolbox_cockpit/backends/registry.py       |   3 +
  .../backends/studio/__init__.py               |   1 +
- .../backends/studio/model_manager.py          | 194 ++++++++++++
- ai_toolbox_cockpit/backends/studio/models.py  | 178 +++++++++++
- ai_toolbox_cockpit/backends/studio/runner.py  | 176 +++++++++++
- ai_toolbox_cockpit/backends/studio/server.py  | 269 ++++++++++++++++
+ .../backends/studio/model_manager.py          | 194 +++++++++++
+ ai_toolbox_cockpit/backends/studio/models.py  | 179 +++++++++++
+ ai_toolbox_cockpit/backends/studio/runner.py  | 178 ++++++++++
+ ai_toolbox_cockpit/backends/studio/server.py  | 271 ++++++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
- tests/test_app.py                             |  33 +-
- tests/test_studio_commands.py                 | 294 ++++++++++++++++++
- 12 files changed, 1355 insertions(+), 5 deletions(-)
+ tests/test_app.py                             |  34 +-
+ tests/test_studio_commands.py                 | 303 ++++++++++++++++++
+ 12 files changed, 1370 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -320,7 +320,7 @@ index 0000000..ef02689
 +"""Imagination Studio backend: the Strix Halo container deployment."""
 diff --git a/ai_toolbox_cockpit/backends/studio/model_manager.py b/ai_toolbox_cockpit/backends/studio/model_manager.py
 new file mode 100644
-index 0000000..23e7f52
+index 0000000..87d58fa
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/model_manager.py
 @@ -0,0 +1,194 @@
@@ -504,27 +504,26 @@ index 0000000..23e7f52
 +    return host_path(Path(str(get_backend_settings('studio').get('data_root', default_data_root().data_root))))
 +
 +
-+def get_models_dir() -> Path:
-+    """The models folder, under the data root the container bind-mounts."""
-+    return get_data_root() / 'models'
++def get_models_dir(data_root: Path | None = None, *, override: str | None = None) -> Path:
++    """Resolve the same host models folder for downloads and the server mount."""
++    if override is None:
++        override = get_backend_settings('studio').get('models_dir', '')
++    if override.strip():
++        return host_path(Path(override.strip())).absolute()
++    return (data_root if data_root is not None else get_data_root()) / 'models'
 +
 +
-+def save_data_root(value: str) -> bool:
-+    if not value.strip():
-+        return False
-+    try:
-+        path = host_path(Path(value))
-+        (path / 'models').mkdir(parents=True, exist_ok=True)
-+    except (OSError, ValueError):
-+        return False
-+    return save_backend_settings('studio', {'data_root': str(path)})
-\ No newline at end of file
++def save_models_dir(value: str) -> None:
++    path = get_models_dir(override=value)
++    path.mkdir(parents=True, exist_ok=True)
++    if not save_backend_settings('studio', {'models_dir': str(path) if value.strip() else ''}):
++        raise ValueError('Could not save the models directory.')
 diff --git a/ai_toolbox_cockpit/backends/studio/models.py b/ai_toolbox_cockpit/backends/studio/models.py
 new file mode 100644
-index 0000000..a27f535
+index 0000000..10401a6
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/models.py
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,179 @@
 +"""The Studio's model trees: pinned inventory and host-side download / repair.
 +
 +A first-class model panel, not an informational list: it downloads the pinned
@@ -552,7 +551,7 @@ index 0000000..a27f535
 +from ai_toolbox_cockpit.widgets import ConfirmModal, SearchableSelect
 +
 +from .model_manager import (download_commands, get_data_root, get_model, get_models_dir,
-+                            incomplete_files, load_models, local_status, save_data_root)
++                            incomplete_files, load_models, local_status, save_models_dir)
 +
 +
 +class StudioModelPanel(BackendModelPanel):
@@ -567,8 +566,6 @@ index 0000000..a27f535
 +    def __init__(self, catalog, **kwargs) -> None:
 +        super().__init__(catalog, **kwargs)
 +        self.platform_id = ""
-+        self._controls_ready = False
-+        self._pending: list[list[str]] = []
 +
 +    def compose(self) -> ComposeResult:
 +        with VerticalScroll():
@@ -578,8 +575,8 @@ index 0000000..a27f535
 +                    yield Label("Model", classes="inline-label", id="studio-model-label")
 +                    yield SearchableSelect("Select model", id="studio-model")
 +                with Horizontal(classes="inline-row"):
-+                    yield Label("Data root", classes="inline-label", id="studio-model-data-root-label")
-+                    yield Input(value=str(get_data_root()), placeholder="Data root", id="studio-model-data-root")
++                    yield Label("Models directory", classes="inline-label", id="studio-model-directory-label")
++                    yield Input(id="studio-model-directory")
 +                with Horizontal(classes="action-row"):
 +                    yield Button("Save Paths", id="studio-model-save")
 +                    yield Button("Scan Local", id="studio-model-scan")
@@ -588,13 +585,13 @@ index 0000000..a27f535
 +                yield DataTable(id="studio-model-inventory", cursor_type="row", zebra_stripes=True)
 +                yield Static(
 +                    "Downloads run on the host with Cockpit's own hf, into the models folder the Studio "
-+                    "container bind-mounts at /data/models — no container needed. Read each licence before "
++                    "container bind-mounts at /data/models. Leave Models directory blank to use the default. "
++                    "Restart Studio after changing this path; existing models are not moved. Read each licence before "
 +                    "downloading: Qwen-Image is non-commercial; FastH3, Music 3 and Drama 3 carry their own.",
 +                    classes="panel-copy",
 +                )
 +
 +    def on_mount(self) -> None:
-+        self._controls_ready = True
 +        table = self.query_one("#studio-model-inventory", DataTable)
 +        table.add_columns("Model", "Repository", "Files", "To download", "State", "Licence")
 +        models = load_models()
@@ -602,7 +599,6 @@ index 0000000..a27f535
 +        select.set_options([(model.name, model.id) for model in models])
 +        saved = str(get_backend_settings("studio").get("model", ""))
 +        select.value = saved if saved in {model.id for model in models} else (models[0].id if models else "")
-+        self.query_one("#studio-model-data-root", Input).value = str(get_data_root())
 +        self.refresh_inventory()
 +
 +    def set_platform(self, platform_id: str) -> None:
@@ -623,8 +619,10 @@ index 0000000..a27f535
 +                model.license,
 +                key=model.id,
 +            )
-+        self.query_one("#studio-model-space", Static).update(disk_space_text(models_dir))
-+        self.query_one("#studio-model-data-root", Input).value = str(get_data_root())
++        self.query_one("#studio-model-space", Static).update(f"{models_dir}\n{disk_space_text(models_dir)}")
++        directory = self.query_one("#studio-model-directory", Input)
++        directory.placeholder = str(get_data_root() / "models")
++        directory.value = get_backend_settings("studio").get("models_dir", "")
 +
 +    def _refresh_all(self) -> None:
 +        self.refresh_inventory()
@@ -644,15 +642,14 @@ index 0000000..a27f535
 +
 +    @on(Button.Pressed, "#studio-model-save")
 +    def save_paths(self) -> None:
-+        value = self.query_one("#studio-model-data-root", Input).value.strip()
++        value = self.query_one("#studio-model-directory", Input).value
 +        try:
-+            if not save_data_root(value):
-+                raise ValueError("Could not save the data root.")
-+        except ValueError as error:
++            save_models_dir(value)
++        except (OSError, ValueError) as error:
 +            self.notify(str(error), severity="error")
 +            return
 +        self._refresh_all()
-+        self.notify("Data root saved; the models folder is <data root>/models.", severity="information")
++        self.notify("Models directory saved. Restart Studio to use it.", severity="information")
 +
 +    @on(Button.Pressed, "#studio-model-scan")
 +    def scan(self) -> None:
@@ -662,7 +659,8 @@ index 0000000..a27f535
 +    def download(self) -> None:
 +        try:
 +            model = self._selected()
-+            models_dir = get_models_dir()
++            value = self.query_one("#studio-model-directory", Input).value
++            models_dir = get_models_dir(override=value)
 +            commands = download_commands(model, models_dir)
 +            if not commands:
 +                self.notify(f"{model.name} is already complete.", severity="information")
@@ -671,23 +669,25 @@ index 0000000..a27f535
 +            space = disk_space_for_path(models_dir)
 +            note = download_space_note(sum(item.size_bytes for item in missing), space.free if space else None)
 +            preview = "\n".join(shlex.join(command) for command in commands)
-+            self._pending = commands
 +            self.app.push_screen(
 +                ConfirmModal(
 +                    f"Download / repair {model.name}?\n\n{note}\n\n{preview}",
 +                    yes_text="Download",
 +                    copy_text=preview,
 +                ),
-+                self._confirmed,
++                lambda confirmed: self._confirmed(confirmed, value, commands),
 +            )
 +        except (OSError, ValueError) as error:
 +            self.notify(str(error), severity="error")
 +
-+    def _confirmed(self, confirmed: bool) -> None:
++    def _confirmed(self, confirmed: bool, value: str, commands: list[list[str]]) -> None:
 +        if not confirmed:
 +            return
-+        commands = self._pending
-+        self._pending = []
++        try:
++            save_models_dir(value)
++        except (OSError, ValueError) as error:
++            self.notify(str(error), severity="error")
++            return
 +        failed = False
 +        with self.app.suspend():
 +            try:
@@ -703,13 +703,12 @@ index 0000000..a27f535
 +            "Model download interrupted or failed; inspect its output." if failed else "Model download complete.",
 +            severity="warning" if failed else "information",
 +        )
-\ No newline at end of file
 diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
 new file mode 100644
-index 0000000..e6f3078
+index 0000000..c5526f1
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/runner.py
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,178 @@
 +"""Pure command builders for the Imagination Studio Strix Halo container.
 +
 +The container is the deployment docs/strix-halo-container.md describes in
@@ -761,9 +760,12 @@ index 0000000..e6f3078
 +    """The host data root; the four persistent folders live under it."""
 +
 +    data_root: Path
++    models_dir: Path | None = None
 +
 +    def folder(self, name: str) -> Path:
-+        return self.data_root / name
++        if name == "models" and self.models_dir is not None:
++            return _safe_root(self.models_dir)
++        return _safe_root(self.data_root) / name
 +
 +
 +def default_data_root() -> StudioPaths:
@@ -857,7 +859,6 @@ index 0000000..e6f3078
 +    bind = publish_address(publish)
 +    allowed_hosts = normalize_allowed_hosts(allowed_hosts)
 +    _name(name)
-+    root = _safe_root(paths.data_root)
 +
 +    command: list[str] = [engine, "run"]
 +    if detach:
@@ -866,7 +867,7 @@ index 0000000..e6f3078
 +    command.extend(engine_args)
 +    command.extend(["--stop-timeout", "60"])
 +    for folder in DATA_FOLDERS:
-+        command.extend(["--volume", f"{root / folder}:/data/{folder}:z"])
++        command.extend(["--volume", f"{paths.folder(folder)}:/data/{folder}:z"])
 +    command.extend(["--publish", f"{bind}:{host_port}:{CONTAINER_PORT}"])
 +    if allowed_hosts:
 +        command.extend(["--env", f"STUDIO_ALLOWED_HOSTS={allowed_hosts}"])
@@ -888,10 +889,10 @@ index 0000000..e6f3078
 +    return [engine, "ps", "--filter", f"name={name}", "--format", "{{.State.Status}}"]
 diff --git a/ai_toolbox_cockpit/backends/studio/server.py b/ai_toolbox_cockpit/backends/studio/server.py
 new file mode 100644
-index 0000000..b8f7cef
+index 0000000..13ca82e
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/server.py
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,271 @@
 +"""Imagination Studio server UI: the Strix Halo container, start to stop.
 +
 +The panel owns the container's lifecycle only — pull, run, stop, status — with
@@ -918,6 +919,7 @@ index 0000000..b8f7cef
 +from ai_toolbox_cockpit.settings import get_backend_settings, load_default_toolbox, save_backend_settings
 +from ai_toolbox_cockpit.widgets import ConfirmModal, SearchableSelect
 +
++from .model_manager import get_models_dir
 +from .runner import (
 +    DEFAULT_HOST_PORT,
 +    DATA_FOLDERS,
@@ -971,9 +973,9 @@ index 0000000..b8f7cef
 +                yield Label("Data root", id="studio-data-root-label", classes="inline-label")
 +                yield Input(placeholder="Data root", id="studio-data-root")
 +            yield Static(
-+                "The data root holds models/, hf-cache/, studio/ (projects, renders, the access key) "
++                "The data root holds hf-cache/, studio/ (projects, renders, the access key) "
 +                "and prefix/ (the seeded ComfyUI, logs, caches). Port 18080 belongs to another service "
-+                "on the target machine and is never used.",
++                "on the target machine. Set a separate models directory in Models.",
 +                classes="panel-copy",
 +            )
 +            with Horizontal(classes="action-row"):
@@ -1024,28 +1026,29 @@ index 0000000..b8f7cef
 +        select.value = default if default in {toolbox.id for toolbox in toolboxes} else (toolboxes[0].id if toolboxes else "")
 +
 +    def paths(self) -> StudioPaths:
-+        return StudioPaths(Path(self.query_one("#studio-data-root", Input).value).expanduser())
++        root = Path(self.query_one("#studio-data-root", Input).value).expanduser()
++        return StudioPaths(root, get_models_dir(root))
 +
-+    def _create_folders(self, root) -> None:
++    def _create_folders(self, paths: StudioPaths) -> None:
 +        for folder in DATA_FOLDERS:
-+            (root / folder).mkdir(parents=True, exist_ok=True)
++            paths.folder(folder).mkdir(parents=True, exist_ok=True)
 +
 +    @on(Button.Pressed, "#studio-save-paths")
 +    def save_paths_pressed(self) -> None:
 +        try:
-+            root = self.paths().data_root
++            paths = self.paths()
 +            host_port = int(self.query_one("#studio-port", Input).value)
 +            if not 1 <= host_port <= 65535:
 +                raise ValueError("The host port must be a number between 1 and 65535.")
 +            publish = self.query_one("#studio-publish", Input).value.strip()
 +            publish_address(publish)
 +            allowed_hosts = normalize_allowed_hosts(self.query_one("#studio-allowed-hosts", Input).value)
-+            self._create_folders(root)
++            self._create_folders(paths)
 +        except (OSError, ValueError) as error:
 +            self.notify(f"Could not save Studio settings: {error}", severity="error")
 +            return
 +        saved = save_backend_settings("studio", {
-+            "data_root": str(root), "host_port": host_port, "publish": publish, "allowed_hosts": allowed_hosts,
++            "data_root": str(paths.data_root), "host_port": host_port, "publish": publish, "allowed_hosts": allowed_hosts,
 +        })
 +        self.notify("Studio settings saved." if saved else "Could not save Studio settings.",
 +                    severity="information" if saved else "error")
@@ -1101,7 +1104,7 @@ index 0000000..b8f7cef
 +            host_port = int(self.query_one("#studio-port", Input).value)
 +            publish = self.query_one("#studio-publish", Input).value
 +            paths = self.paths()
-+            self._create_folders(paths.data_root)
++            self._create_folders(paths)
 +        except (ValueError, OSError) as error:
 +            self.notify(f"Invalid Studio setting: {error}", severity="error")
 +            return
@@ -1210,7 +1213,7 @@ index a49f10d..8da573d 100644
      # Native USB4 checkpoints are curated here, not in the generic toolbox table.
      curated = [entry for entry in shipped["vllm"]["models"]
 diff --git a/tests/test_app.py b/tests/test_app.py
-index 4bb1a84..26e12c8 100644
+index 4bb1a84..024d720 100644
 --- a/tests/test_app.py
 +++ b/tests/test_app.py
 @@ -159,7 +159,7 @@ class AppMountTests(IsolatedAsyncioTestCase):
@@ -1222,7 +1225,7 @@ index 4bb1a84..26e12c8 100644
                  self.assertEqual(
                      option_values(toolbox_backend), {"all", *strix_backends}
                  )
-@@ -594,6 +594,37 @@ class AppMountTests(IsolatedAsyncioTestCase):
+@@ -594,6 +594,38 @@ class AppMountTests(IsolatedAsyncioTestCase):
                  self.assertIn("unlikely to fit", message)
                  await pilot.click("#btn_no")
  
@@ -1244,6 +1247,7 @@ index 4bb1a84..26e12c8 100644
 +                    table = app.query_one("#studio-model-inventory", DataTable)
 +                    self.assertEqual(table.row_count, 4)
 +                    panel.query_one("#studio-model", SearchableSelect).value = "studio-qwen-image-2-1-turbo"
++                    panel.query_one("#studio-model-directory", Input).value = str(models_dir)
 +                    await pilot.pause()
 +
 +                    # Download gates on a confirmation previewing the exact host command.
@@ -1262,10 +1266,10 @@ index 4bb1a84..26e12c8 100644
              models_dir = Path(temporary)
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
-index 0000000..0d409fe
+index 0000000..46beaab
 --- /dev/null
 +++ b/tests/test_studio_commands.py
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,303 @@
 +"""Command-policy tests for the Imagination Studio backend.
 +
 +The container commands are asserted exactly — flags, mounts, ports, the
@@ -1285,7 +1289,7 @@ index 0000000..0d409fe
 +    download_commands,
 +    incomplete_files,
 +    local_status,
-+    save_data_root,
++    save_models_dir,
 +)
 +from ai_toolbox_cockpit.backends.studio.runner import (
 +    CONTAINER_NAME,
@@ -1366,6 +1370,15 @@ index 0000000..0d409fe
 +    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), publish="192.168.1.10")
 +    assert command[command.index("--publish") + 1] == f"192.168.1.10:{DEFAULT_HOST_PORT}:{CONTAINER_PORT}"
 +    assert "--replace" not in command
++
++
++def test_run_command_can_mount_models_separately_from_studio_data(tmp_path):
++    root = tmp_path / "data"
++    models = tmp_path / "large drive" / "models"
++    command = build_run_cmd(engine="podman", paths=StudioPaths(root, models))
++    assert f"{models}:/data/models:z" in command
++    assert f"{root}/models:/data/models:z" not in command
++    assert f"{root}/studio:/data/studio:z" in command
 +
 +
 +def test_run_command_allows_explicit_dns_names(tmp_path):
@@ -1511,9 +1524,9 @@ index 0000000..0d409fe
 +    assert {item.path for item in incomplete_files(model, models_dir)} == {"b.safetensors"}
 +
 +
-+def test_save_data_root_refuses_a_path_that_would_break_the_mounts(tmp_path):
-+    # A colon in the data root would corrupt the container's bind mounts.
-+    assert save_data_root(str(tmp_path / "a:b")) is False
++def test_save_models_dir_refuses_a_path_that_would_break_the_mounts(tmp_path):
++    with pytest.raises(ValueError, match="colons"):
++        save_models_dir(str(tmp_path / "a:b"))
 +
 +
 +# --- the shipped catalog ----------------------------------------------------

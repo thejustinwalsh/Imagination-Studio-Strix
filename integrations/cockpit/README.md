@@ -46,6 +46,12 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   disk-space estimate and a confirmation that previews the exact command. Local
   presence, size mismatches and free space are shown; licence terms with each
   record.
+  Set **Models directory** to a folder on your larger drive and choose
+  **Save Paths**. The displayed destination and free space will update.
+  On the next start, Studio mounts that directory at `/data/models`, while
+  projects and the access key stay under **Data root**. Existing model files
+  stay where they are; copy them to the new directory or use **Download /
+  Repair**. Clear the field and save to use `<Data root>/models` again.
 - **Catalog**: one toolbox record on the `strix-halo` platform
   (`strix-halo-studio-container`, runtime profile `amd-rocm-keep-groups`,
   experimental maturity) and a `studio` section in `models.json`. The
