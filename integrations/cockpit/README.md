@@ -32,6 +32,11 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   hf-cache, studio, prefix), and one published port — **18081** by default.
   **Publish** accepts `loopback` (default), `lan` (all interfaces), or an exact
   host IPv4 address. **Save Settings** remembers the bind, port and data root.
+  For a custom DNS name, enter the hostname in **Allowed DNS names** (for
+  example, `studio.example.invalid`, without `http://` or a port). Save and
+  restart Studio, then open `http://studio.example.invalid:18081`. This allows
+  the name without changing the bind address or bypassing the access key.
+  The key is in `studio/access-key` under your configured data root.
 - **Models panel** (`backends/studio/models.py`): the Studio's model trees
   (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
   with pinned repository revisions and measured byte sizes — a first-class

@@ -1,4 +1,4 @@
-From 26be269495a2bf1d228738870105b95088a6c7ef Mon Sep 17 00:00:00 2001
+From 8c5885150b3e9c5d3437c0201db3e620a23ca150 Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -40,13 +40,13 @@ supported one until the container is validated on Strix Halo.
  .../backends/studio/__init__.py               |   1 +
  .../backends/studio/model_manager.py          | 194 ++++++++++++
  ai_toolbox_cockpit/backends/studio/models.py  | 178 +++++++++++
- ai_toolbox_cockpit/backends/studio/runner.py  | 163 ++++++++++
- ai_toolbox_cockpit/backends/studio/server.py  | 262 ++++++++++++++++
+ ai_toolbox_cockpit/backends/studio/runner.py  | 176 +++++++++++
+ ai_toolbox_cockpit/backends/studio/server.py  | 269 ++++++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
- tests/test_app.py                             |  33 ++-
- tests/test_studio_commands.py                 | 279 ++++++++++++++++++
- 12 files changed, 1320 insertions(+), 5 deletions(-)
+ tests/test_app.py                             |  33 +-
+ tests/test_studio_commands.py                 | 294 ++++++++++++++++++
+ 12 files changed, 1355 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -706,10 +706,10 @@ index 0000000..a27f535
 \ No newline at end of file
 diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
 new file mode 100644
-index 0000000..03f1e0e
+index 0000000..e6f3078
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/runner.py
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,176 @@
 +"""Pure command builders for the Imagination Studio Strix Halo container.
 +
 +The container is the deployment docs/strix-halo-container.md describes in
@@ -753,6 +753,7 @@ index 0000000..03f1e0e
 +
 +_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 +_IMAGE_PIN = re.compile(r"^(?:docker\.io|ghcr\.io)/[\w./-]+@sha256:[0-9a-f]{64}$")
++_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 +
 +
 +@dataclass(frozen=True)
@@ -803,6 +804,14 @@ index 0000000..03f1e0e
 +        raise ValueError("Publish must be loopback, lan, or a specific host IPv4 address.") from error
 +
 +
++def normalize_allowed_hosts(value: str) -> str:
++    hosts = [host.strip().lower().removesuffix(".") for host in value.split(",") if host.strip()]
++    if any(len(host) > 253 or not all(_DNS_LABEL.fullmatch(label) for label in host.split("."))
++           for host in hosts):
++        raise ValueError("Enter comma-separated DNS hostnames without schemes, ports, or wildcards.")
++    return ",".join(hosts)
++
++
 +def _name(name: str) -> str:
 +    if not isinstance(name, str) or not _NAME.fullmatch(name):
 +        raise ValueError(f"Invalid container name {name!r}.")
@@ -830,6 +839,7 @@ index 0000000..03f1e0e
 +    paths: StudioPaths,
 +    host_port: int = DEFAULT_HOST_PORT,
 +    publish: str = "loopback",
++    allowed_hosts: str = "",
 +    name: str = CONTAINER_NAME,
 +    detach: bool = True,
 +    engine_args: tuple[str, ...] | list[str] = (),
@@ -845,6 +855,7 @@ index 0000000..03f1e0e
 +    _image(image)
 +    _host_port(host_port)
 +    bind = publish_address(publish)
++    allowed_hosts = normalize_allowed_hosts(allowed_hosts)
 +    _name(name)
 +    root = _safe_root(paths.data_root)
 +
@@ -857,6 +868,8 @@ index 0000000..03f1e0e
 +    for folder in DATA_FOLDERS:
 +        command.extend(["--volume", f"{root / folder}:/data/{folder}:z"])
 +    command.extend(["--publish", f"{bind}:{host_port}:{CONTAINER_PORT}"])
++    if allowed_hosts:
++        command.extend(["--env", f"STUDIO_ALLOWED_HOSTS={allowed_hosts}"])
 +    command.extend([image, STUDIO_COMMAND])
 +    return command
 +
@@ -875,10 +888,10 @@ index 0000000..03f1e0e
 +    return [engine, "ps", "--filter", f"name={name}", "--format", "{{.State.Status}}"]
 diff --git a/ai_toolbox_cockpit/backends/studio/server.py b/ai_toolbox_cockpit/backends/studio/server.py
 new file mode 100644
-index 0000000..8f12213
+index 0000000..b8f7cef
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/server.py
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,269 @@
 +"""Imagination Studio server UI: the Strix Halo container, start to stop.
 +
 +The panel owns the container's lifecycle only — pull, run, stop, status — with
@@ -914,6 +927,7 @@ index 0000000..8f12213
 +    build_status_cmd,
 +    build_stop_cmd,
 +    default_data_root,
++    normalize_allowed_hosts,
 +    publish_address,
 +)
 +
@@ -951,6 +965,9 @@ index 0000000..8f12213
 +                    yield Label("Publish (loopback, lan, or IPv4)", id="studio-publish-label", classes="field-label")
 +                    yield Input(placeholder="loopback, lan, or host IPv4", id="studio-publish")
 +            with Horizontal(classes="inline-row"):
++                yield Label("Allowed DNS names", id="studio-allowed-hosts-label", classes="inline-label")
++                yield Input(placeholder="studio.example.invalid", id="studio-allowed-hosts")
++            with Horizontal(classes="inline-row"):
 +                yield Label("Data root", id="studio-data-root-label", classes="inline-label")
 +                yield Input(placeholder="Data root", id="studio-data-root")
 +            yield Static(
@@ -976,6 +993,7 @@ index 0000000..8f12213
 +        settings = get_backend_settings("studio")
 +        self.query_one("#studio-publish", Input).value = str(settings.get("publish", "loopback"))
 +        self.query_one("#studio-port", Input).value = str(settings.get("host_port", DEFAULT_HOST_PORT))
++        self.query_one("#studio-allowed-hosts", Input).value = str(settings.get("allowed_hosts", ""))
 +        self.query_one("#studio-data-root", Input).value = str(
 +            settings.get("data_root", default_data_root().data_root))
 +        self.refresh_platform(self.platform_id)
@@ -1021,12 +1039,13 @@ index 0000000..8f12213
 +                raise ValueError("The host port must be a number between 1 and 65535.")
 +            publish = self.query_one("#studio-publish", Input).value.strip()
 +            publish_address(publish)
++            allowed_hosts = normalize_allowed_hosts(self.query_one("#studio-allowed-hosts", Input).value)
 +            self._create_folders(root)
 +        except (OSError, ValueError) as error:
 +            self.notify(f"Could not save Studio settings: {error}", severity="error")
 +            return
 +        saved = save_backend_settings("studio", {
-+            "data_root": str(root), "host_port": host_port, "publish": publish,
++            "data_root": str(root), "host_port": host_port, "publish": publish, "allowed_hosts": allowed_hosts,
 +        })
 +        self.notify("Studio settings saved." if saved else "Could not save Studio settings.",
 +                    severity="information" if saved else "error")
@@ -1095,6 +1114,7 @@ index 0000000..8f12213
 +                paths=paths,
 +                host_port=host_port,
 +                publish=publish,
++                allowed_hosts=self.query_one("#studio-allowed-hosts", Input).value,
 +                engine_args=list(profile.engine_args),
 +            )
 +        except ValueError as error:
@@ -1242,10 +1262,10 @@ index 4bb1a84..26e12c8 100644
              models_dir = Path(temporary)
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
-index 0000000..298015e
+index 0000000..0d409fe
 --- /dev/null
 +++ b/tests/test_studio_commands.py
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,294 @@
 +"""Command-policy tests for the Imagination Studio backend.
 +
 +The container commands are asserted exactly — flags, mounts, ports, the
@@ -1346,6 +1366,21 @@ index 0000000..298015e
 +    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), publish="192.168.1.10")
 +    assert command[command.index("--publish") + 1] == f"192.168.1.10:{DEFAULT_HOST_PORT}:{CONTAINER_PORT}"
 +    assert "--replace" not in command
++
++
++def test_run_command_allows_explicit_dns_names(tmp_path):
++    command = build_run_cmd(engine="podman", paths=StudioPaths(tmp_path),
++                            publish="192.168.1.10", allowed_hosts=" Studio.example.invalid., alias.example.invalid ")
++    assert command[command.index("--env") + 1] == (
++        "STUDIO_ALLOWED_HOSTS=studio.example.invalid,alias.example.invalid"
++    )
++    assert command[command.index("--publish") + 1] == f"192.168.1.10:{DEFAULT_HOST_PORT}:{CONTAINER_PORT}"
++
++
++def test_run_command_refuses_non_hostname_allowlist_entries(tmp_path):
++    for host in ("https://studio.example.invalid", "studio.example.invalid:18081", "*.example.invalid"):
++        with pytest.raises(ValueError, match="DNS hostnames"):
++            build_run_cmd(engine="podman", paths=StudioPaths(tmp_path), allowed_hosts=host)
 +
 +
 +def test_run_command_foreground_without_detach(tmp_path):
