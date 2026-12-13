@@ -179,7 +179,7 @@ The published image is pulled **by digest**, never by an assumed `latest`. The
 digest recorded for the current build is in *Recorded image* below.
 
 ```bash
-podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305
 ```
 
 The package is public (the repository is public): anonymous pulls work, no
@@ -195,7 +195,7 @@ podman login ghcr.io   # username + a read:packages token (a classic PAT or fine
 From a checkout of this repository (the helpers live in `scripts/`):
 
 ```bash
-STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd \
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305 \
   scripts/strix-container-run.sh
 ```
 
@@ -377,7 +377,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd
+Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305
 ExecStart=%h/imagination-studio/scripts/strix-container-run.sh
 ExecStop=%h/.local/bin/podman-stop %h
 TimeoutStopSec=90
@@ -410,12 +410,12 @@ The digest of the image CI published from this branch, with the run that
 published it. Updated by hand from the workflow summary; the pull, run and
 rollback commands above use exactly this reference.
 
-- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd`
-- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-31f9355dd2146bc184f6759312638b8b40b9816b`
-- **Studio commit:** `31f9355dd2146bc184f6759312638b8b40b9816b` (`io.strix.studio-ref`). Includes Blender, the automatic Graphics setup, and the pinned ffmpeg.
-- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:afab4700384ff1ac3149e19899b9174409181904dcd4dbeec928c104d72e002f`)
+- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305`
+- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-044c1488af125bf1543c553e31e5607725ccf6aa`
+- **Studio commit:** `044c1488af125bf1543c553e31e5607725ccf6aa` (`io.strix.studio-ref`). Adds persistent Claude Code and Codex CLI support to the Blender and Graphics image.
+- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:ab7cde8628764f2670847ce548dd73e1f2fa122ea8ea823e1a44ab093e3aa214`)
 - **Base image:** `docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fe…` (full digest in `container/base.env`)
-- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/49173249468> — the verify job pulled this digest and passed all 37 smoke assertions, including a queued title render and a headless Blender scene load. Cycles HIP was not tested.
+- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/49179956146> — the verify job pulled this digest and passed all 39 smoke assertions, including both CLI launches, a queued title render, and a headless Blender scene load. Provider sign-in and Cycles HIP were not tested.
 - **Package visibility:** public (anonymous pulls verified against the registry).
 
 To move to a newer build, run `.github/workflows/container.yml` (workflow_dispatch)

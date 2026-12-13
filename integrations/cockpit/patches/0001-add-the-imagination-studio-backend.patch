@@ -1,4 +1,4 @@
-From fa2c417d3d7d482ed7d2dedab36ba949cf00bbc3 Mon Sep 17 00:00:00 2001
+From 0a8812570d2697101b023c6be38cb404e9735ed7 Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -243,7 +243,7 @@ index 98785a4..e765013 100644
    }
  }
 diff --git a/ai_toolbox_cockpit/assets/toolboxes.json b/ai_toolbox_cockpit/assets/toolboxes.json
-index 85d3b77..1718f83 100644
+index 85d3b77..d736d34 100644
 --- a/ai_toolbox_cockpit/assets/toolboxes.json
 +++ b/ai_toolbox_cockpit/assets/toolboxes.json
 @@ -2389,6 +2389,23 @@
@@ -257,7 +257,7 @@ index 85d3b77..1718f83 100644
 +      "name": "Imagination Studio \u00b7 Strix Halo container",
 +      "container_name": "imagination-studio-strix",
 +      "group": "Dev/Experimental Toolboxes",
-+      "image": "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd",
++      "image": "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305",
 +      "channel": "experimental",
 +      "maturity": "experimental",
 +      "description": "Imagination Studio on AMD Strix Halo: the Studio's queue, its ComfyUI lifecycle and its memory guards in a rootless Podman container on kyuz0's ROCm base image. Experimental: no GPU validation yet.",
@@ -705,7 +705,7 @@ index 0000000..10401a6
 +        )
 diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
 new file mode 100644
-index 0000000..9a0e901
+index 0000000..63516b3
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/runner.py
 @@ -0,0 +1,189 @@
@@ -741,7 +741,7 @@ index 0000000..9a0e901
 +
 +# The published image. Digest-pinned: the value the Studio repository's
 +# docs/strix-halo-container.md records for the current build.
-+DEFAULT_IMAGE = "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:cb89245896acd6cf41ad1627dc4dccfd61575a90692f27180c99803f1c0300cd"
++DEFAULT_IMAGE = "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2c723471a20f67f8c8523c70583f02fb580064ca2e9fadfc95b85e305"
 +
 +DEFAULT_HOST_PORT = 18081  # 18080 is another service on the target machine
 +CONTAINER_PORT = 7870
