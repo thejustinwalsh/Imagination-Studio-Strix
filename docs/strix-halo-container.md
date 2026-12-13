@@ -102,6 +102,31 @@ The image keeps the base image's `CMD /bin/bash` (Distrobox relies on it). The
 Studio is an explicit command: `imagination-studio`
 (`container/entrypoint.sh`), which `scripts/strix-container-run.sh` passes.
 
+### Graphics and other feature dependencies
+
+The Graphics-enabled image includes Node and Fedora’s headless Chromium.
+After starting that image from Cockpit, run this once on the Strix host and
+reload **Edit → Graphics**:
+
+```bash
+podman exec imagination-studio-strix bash /opt/studio/scripts/setup-graphics.sh --no-test
+```
+
+The installer downloads the pinned HyperFrames and GSAP packages into
+`<Data root>/prefix/graphics`, which persists across container replacement.
+No host Node or browser installation is required. Container CI installs the
+packages into a scratch prefix, queues a three-second title, and checks the
+resulting MP4 with ffprobe.
+
+| Feature | What the Strix image and Cockpit provide |
+|---|---|
+| Qwen-Image, FastH3, MiniMax Music 3, Drama 3 | Catalog downloads for four weight bundles. Video and music use ComfyUI; voice uses the PyTorch ROCm route. Hardware tests are separate from the smoke check. |
+| Graphics captions | Graphics runtime plus speech transcription. `faster-whisper` is installed; uncached speech can need a Whisper model download. The title smoke does not test transcription. |
+| Finish (Tesseract) | The encoder is present; the separately licensed `tsrct` and converter are not bundled. |
+| Motion Previs analysis, sound effects and Foley | The image does not provision Motion Previs’s optional analysis environment or the Stable Audio and MMAudio weights and node packs. |
+| Optional picture models, H3 variants, character swap, upscale and removal | Additional weights and any required node packs are outside the four Cockpit download entries. Some routes require a newer ComfyUI or separate setup. |
+| Local Bolt engine, LoRA training, NVIDIA TensorFold engines | No Strix container setup or qualification. The CUDA engines are not the ROCm render path. |
+
 ## Host prerequisites
 
 The target machine: Linux (Ubuntu 26.04), an AMD Strix Halo APU, rootless

@@ -123,6 +123,60 @@ done
 if [ "$UP" = 1 ]; then
   ok "GET /api/state answered"
   if grep -q '"version"' "$DATA/state.json"; then ok "state carries a version"; else bad "state JSON has no version"; fi
+  section "Graphics (headless title render through the Studio queue)"
+  if timeout 300 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --no-test > "$DATA/graphics-setup.log" 2>&1 &&
+     timeout 60 bash "$STUDIO_DIR/scripts/setup-graphics.sh" --verify >> "$DATA/graphics-setup.log" 2>&1 &&
+     "$PY" - "$SMOKE_PORT" "$STUDIO_HOME" <<'PYTHON'
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+base = f"http://127.0.0.1:{sys.argv[1]}"
+
+def request(path, data=None):
+    req = Request(base + path, data=None if data is None else json.dumps(data).encode(),
+                  headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(req, timeout=10) as response:
+            return json.load(response)
+    except HTTPError as error:
+        raise SystemExit(f"{path}: HTTP {error.code}: {error.read().decode(errors='replace')}") from error
+
+ready = request("/api/graphics")["ready"]
+if not ready["ok"] or ready["hyperframes"] != ready["pinned"]:
+    raise SystemExit(f"Graphics runtime not ready: {ready}")
+
+job = request("/api/jobs", {"kind": "graphics", "params": {
+    "template": "title", "title": "Container check", "seconds": 3,
+    "width": 320, "height": 180, "draft": True,
+}})
+deadline = time.monotonic() + 120
+while job["status"] in {"queued", "running"} and time.monotonic() < deadline:
+    time.sleep(1)
+    job = request(f"/api/jobs/{job['id']}")
+if job["status"] != "done" or not job["outputs"]:
+    raise SystemExit(f"Graphics job {job['status']}: {job.get('error')}\n{job.get('log', '')[-4000:]}")
+
+target = Path(sys.argv[2]) / job["outputs"][0]
+probe = subprocess.check_output([
+    "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+    "stream=width,height:format=duration", "-of", "json", str(target),
+], text=True, timeout=15)
+media = json.loads(probe)
+video = media["streams"][0]
+assert (video["width"], video["height"]) == (320, 180), media
+assert 2.9 <= float(media["format"]["duration"]) <= 3.1, media
+PYTHON
+  then
+    ok "Graphics rendered a three-second 320x180 title"
+  else
+    bad "Graphics title render or runtime check"
+    sed 's/^/    /' "$DATA/graphics-setup.log"
+  fi
 else
   bad "server did not answer /api/state within 90 s"
   tail -20 "$DATA/server.log" | sed 's/^/    /'

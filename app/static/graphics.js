@@ -103,7 +103,7 @@ function graphicsPanel() {
   return el("div", { class: "stack gfx" },
     el("section", { class: "panel stack" },
       !r.ok ? el("div", { class: "note vt-bad" }, r.why || "Motion graphics are not installed on this machine.") : null,
-      !r.ok ? (() => { const cmd = GFX.state.spark ? "bash oneshot-setup-spark.sh --graphics" : "bash scripts/setup-graphics.sh";
+      !r.ok ? (() => { const cmd = r.setup || (GFX.state.spark ? "bash oneshot-setup-spark.sh --graphics" : "bash scripts/setup-graphics.sh");
         return el("div", { class: "signin-cmd" }, el("code", {}, cmd), el("button", { type: "button", class: "small", onclick: () => copyText(cmd, "Command") }, "Copy")); })() : null,
       field("What to make", choice(GFX, "template", cards, () => { GFX.job = null;  // over a clip: the clip's size first
         GFX.size = GFX_CLIP.includes(GFX.template) ? "match" : GFX.size === "match" ? "1080p" : GFX.size; redraw(); })),

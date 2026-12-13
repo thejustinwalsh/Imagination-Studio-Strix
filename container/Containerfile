@@ -15,7 +15,8 @@
 #     from the base image itself so the optimized GPU packages cannot be replaced,
 #   - a real ffmpeg (the base's ffmpeg-free has no libx264/libx265, which the
 #     Studio's concat/Finish/HDR/line-art paths call by name), pinned by SHA256 in
-#     container/ffmpeg-pin.env, with VAAPI/AMF and runtime AVX-512 dispatch.
+#     container/ffmpeg-pin.env, with VAAPI/AMF and runtime AVX-512 dispatch;
+#   - Node and headless Chromium for the optional Graphics setup.
 #
 # Build with scripts/strix-container-build.sh (it pins the base digest from
 # container/base.env and passes the COMFYUI_PIN below). The base image's CMD
@@ -46,7 +47,7 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
 # scan), awk (the render scripts) and xz (the pinned ffmpeg tarball below). The
 # base image's own packages are left untouched; this only adds what is missing.
 RUN set -eux; \
-    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz chromium-headless; \
     dnf clean all; rm -rf /var/cache/dnf/*
 
 # The Studio's code. No .git ever enters the image (.containerignore /
@@ -122,7 +123,22 @@ RUN set -eux; \
         || { echo "the pinned ffmpeg lacks ${ENC}" >&2; exit 1; }; \
     done
 
-# 6. The Studio is an explicit command; the base image's CMD stays /bin/bash.
+# 6. Package the browser and Node outside the bind-mounted prefix. The Studio
+#    Graphics installer uses these to install HyperFrames and GSAP into the
+#    operator's persistent prefix; the image does not redistribute GSAP.
+ENV PATH=/opt/studio-graphics/node/bin:$PATH \
+    HYPERFRAMES_BROWSER_PATH=/usr/lib64/chromium-browser/headless_shell \
+    PUPPETEER_SKIP_DOWNLOAD=1 \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    STUDIO_STRIX_CONTAINER=1
+RUN set -eux; \
+    GRAPHICS_DIR=/opt/studio-graphics timeout 300 bash /opt/studio/scripts/setup-graphics.sh --node-only; \
+    GRAPHICS_DIR=/opt/studio-graphics timeout 30 bash /opt/studio/scripts/setup-graphics.sh --node-only --verify; \
+    timeout 20 "$HYPERFRAMES_BROWSER_PATH" --headless --no-sandbox --dump-dom about:blank; \
+    rpm -q chromium-headless; \
+    test -x "$(command -v node)"
+
+# 7. The Studio is an explicit command; the base image's CMD stays /bin/bash.
 RUN set -eux; \
     install -m 0755 /opt/studio/container/entrypoint.sh /usr/local/bin/imagination-studio; \
     install -m 0755 /opt/studio/container/smoke.sh /usr/local/bin/imagination-studio-smoke; \

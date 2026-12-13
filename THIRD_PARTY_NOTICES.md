@@ -396,7 +396,8 @@ installer downloads its pieces from the author's own page, at the version named 
 - On a machine with no Chromium of its own, notably a DGX Spark (Linux arm64), `scripts/setup-graphics.sh` runs
   `npx playwright install chromium-headless-shell` to fetch the Chromium headless shell that HyperFrames renders in.
   Chromium (The Chromium Authors) is BSD-3-Clause, with third-party components under their own licences listed in the
-  browser's `about:credits`. It runs as a separate program; none of it is bundled here.
+  browser's `about:credits`. The Strix Halo container ships Fedora's `chromium-headless` RPM and its packaged
+  notices; see <https://packages.fedoraproject.org/pkgs/chromium/chromium-headless/>.
 - Windows graphics reuses an existing **Microsoft Edge** installation (Microsoft, under its own terms).
   It is not downloaded or redistributed by Studio.
 - Its Windows-only compatibility patch to HyperFrames uses **Puppeteer**, by Google and the Puppeteer
@@ -409,6 +410,7 @@ installer downloads its pieces from the author's own page, at the version named 
   <https://github.com/nodejs/node/blob/main/LICENSE>.
 - When the machine's own Node is older than 22, `scripts/setup-graphics.sh` unpacks the official tarball (SHA-256
   checked against nodejs.org) into `$PREFIX/graphics/node`, for HyperFrames only. Nothing is installed system-wide.
+  The Strix Halo container uses that same installer to include Node under `/opt/studio-graphics/node`.
 
 ## Geist and Instrument Serif
 

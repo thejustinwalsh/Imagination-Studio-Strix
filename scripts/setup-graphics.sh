@@ -6,6 +6,7 @@
 #   bash scripts/setup-graphics.sh            # Node 22 if this machine's is older, hyperframes and GSAP, a browser, a test render
 #   bash scripts/setup-graphics.sh --verify   # check only: nothing downloaded or installed
 #   bash scripts/setup-graphics.sh --no-test  # no test render at the end
+#   bash scripts/setup-graphics.sh --node-only  # provision or verify Node alone
 #
 # Everything goes in $PREFIX/graphics (~/.local/opt/tensorfold-studio/graphics; GRAPHICS_DIR names another), about 400 MB:
 #   1. Node.js 22 (HyperFrames needs 22 or newer): the system's when it is new enough, else the official build from
@@ -39,11 +40,12 @@ node_safe() {  # node_safe <node binary>: true when its version is at least the 
 HYPERFRAMES_VERSION="0.8.186"   # app/graphics.py HYPERFRAMES says the same
 GSAP_VERSION="3.14.2"
 PLAYWRIGHT_VERSION="1.64.1"     # only for a Linux arm64 machine with no Chromium of its own
-VERIFY=0; TEST=1
+VERIFY=0; TEST=1; NODE_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --verify) VERIFY=1;;
     --no-test) TEST=0;;
+    --node-only) NODE_ONLY=1;;
     *) echo "unknown option $arg" >&2; exit 2;;
   esac
 done
@@ -87,6 +89,7 @@ else
   rm -rf "$DIR/node"; mkdir -p "$DIR"; mv "$WORK/x/$NAME" "$DIR/node"
   NODE="$DIR/node/bin/node"; ok "$("$NODE" --version) in $DIR/node"
 fi
+if [ "$NODE_ONLY" = 1 ]; then exit "$MISSING"; fi
 
 step "HyperFrames $HYPERFRAMES_VERSION and GSAP $GSAP_VERSION -> $DIR/node_modules"
 have_pkg() { [ "$(sed -nE 's/^ *"version": *"([^"]+)".*/\1/p' "$DIR/node_modules/$1/package.json" 2>/dev/null | head -1)" = "$2" ]; }
