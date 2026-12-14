@@ -1,4 +1,4 @@
-From 9f31de2704419be1b45bf1c498155135d63b8fe9 Mon Sep 17 00:00:00 2001
+From 85cb9dcdfe47560a1bb6faf13a172e455be46e4b Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -35,7 +35,7 @@ Experimental: no hardware validation yet. The standalone path remains the
 supported one until the container is validated on Strix Halo.
 ---
  ai_toolbox_cockpit/assets/models.json         | 387 ++++++++++++++++++
- ai_toolbox_cockpit/assets/toolboxes.json      |  23 +-
+ ai_toolbox_cockpit/assets/toolboxes.json      |  24 +-
  ai_toolbox_cockpit/backends/registry.py       |   3 +
  .../backends/studio/__init__.py               |   1 +
  .../backends/studio/model_manager.py          | 213 ++++++++++
@@ -45,8 +45,8 @@ supported one until the container is validated on Strix Halo.
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
  tests/test_app.py                             |  34 +-
- tests/test_studio_commands.py                 | 318 ++++++++++++++
- 12 files changed, 1654 insertions(+), 5 deletions(-)
+ tests/test_studio_commands.py                 | 319 +++++++++++++++
+ 12 files changed, 1656 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -453,10 +453,10 @@ index 98785a4..fb9ab77 100644
    }
  }
 diff --git a/ai_toolbox_cockpit/assets/toolboxes.json b/ai_toolbox_cockpit/assets/toolboxes.json
-index 85d3b77..a23ed66 100644
+index 85d3b77..b4c76c3 100644
 --- a/ai_toolbox_cockpit/assets/toolboxes.json
 +++ b/ai_toolbox_cockpit/assets/toolboxes.json
-@@ -2389,6 +2389,23 @@
+@@ -2389,6 +2389,24 @@
        "backend_config": {
          "local_image": false
        }
@@ -464,6 +464,7 @@ index 85d3b77..a23ed66 100644
 +    {
 +      "id": "strix-halo-studio-container",
 +      "backend": "studio",
++      "toolbox_compatible": false,
 +      "name": "Imagination Studio \u00b7 Strix Halo container",
 +      "container_name": "imagination-studio-strix",
 +      "group": "Dev/Experimental Toolboxes",
@@ -480,7 +481,7 @@ index 85d3b77..a23ed66 100644
      }
    ],
    "platforms": [
-@@ -2418,7 +2435,8 @@
+@@ -2418,7 +2436,8 @@
          "strix-halo-loom-rocm-10-0",
          "strix-halo-radiance-rocm-10-1",
          "strix-vllm-amd-usb4",
@@ -490,7 +491,7 @@ index 85d3b77..a23ed66 100644
        ],
        "defaults": {
          "llama_cpp": "strix-halo-llama-rocm-10-0",
-@@ -2430,7 +2448,8 @@
+@@ -2430,7 +2449,8 @@
          "maya": "strix-halo-maya-rocm-10-0",
          "loom": "strix-halo-loom-rocm-10-0",
          "radiance": "strix-halo-radiance-rocm-10-1",
@@ -1535,10 +1536,10 @@ index 4bb1a84..f74b9fc 100644
              models_dir = Path(temporary)
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
-index 0000000..a98ab52
+index 0000000..2fcc0a2
 --- /dev/null
 +++ b/tests/test_studio_commands.py
-@@ -0,0 +1,318 @@
+@@ -0,0 +1,319 @@
 +"""Command-policy tests for the Imagination Studio backend.
 +
 +The container commands are asserted exactly — flags, mounts, ports, the
@@ -1820,6 +1821,7 @@ index 0000000..a98ab52
 +    assert record.feature_state("server") == "experimental"
 +    assert record.feature_state("interactive") == "unavailable"
 +    assert record.runtime_profile == "amd-rocm-keep-groups"
++    assert not record.toolbox_compatible
 +
 +    platform = toolboxes.platform("strix-halo")
 +    assert "strix-halo-studio-container" in platform.toolbox_ids
