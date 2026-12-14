@@ -38,9 +38,9 @@ for node in ComfyUI-H3-ContactSheet ComfyUI-H3-Video-Upsampler h3-relay ComfyUI-
   if [ -f "$PREFIX/ComfyUI/custom_nodes/$node/__init__.py" ]; then ok "$node enabled in the runtime prefix"
   else bad "$node missing from the runtime prefix"; fi
 done
-if [[ "$SPARK_MODELS/Sound-Comfy/checkpoints/stable_audio_open_1.0.safetensors" -ef
+if [[ "$SPARK_MODELS/Sound-Comfy/checkpoints/stable_audio_open_1.0.safetensors" -ef \
       "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/model.safetensors" &&
-      "$SPARK_MODELS/Sound-Comfy/text_encoders/stable_audio_open_t5_base.safetensors" -ef
+      "$SPARK_MODELS/Sound-Comfy/text_encoders/stable_audio_open_t5_base.safetensors" -ef \
       "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/text_encoder/model.safetensors" ]]; then
   ok "host-download layout is visible to the Stable Audio ComfyUI loaders"
 else
