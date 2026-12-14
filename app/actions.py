@@ -73,8 +73,11 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, windows: bool 
             return hub
         name = recipe(lora_id).get("url", "").rsplit("/", 1)[-1]
         where = Path(os.environ.get("LORA_BUNDLE") or home / "lora-bundle").expanduser()
-        if name and where.is_dir():
-            return next(iter(where.glob(f"*/{lora_id}/{name}")), None)
+        if name:
+            for bundle in (where, models / "Action-LoRAs") if spark else (where,):
+                found = next(iter(bundle.glob(f"*/{lora_id}/{name}")), None)
+                if found and found.is_file():
+                    return found
         return None
 
     def missing(kind: str) -> str:
@@ -117,9 +120,13 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, windows: bool 
             if native:
                 return (f"Not installed yet: run `{windows_cuda.setup_hint('workflows')}` in the Studio's folder (three node "
                         "packs and 2.5 GB of models); the next render restarts ComfyUI with them.")
+            if os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+                return f"Download the {TITLES[kind]} bundle in Cockpit → Models → Imagination Studio, then restart Studio."
             return "Not installed yet: run `bash spark/setup-workflows.sh` in the pack's folder (three node packs and 2.5 GB of models), then restart ComfyUI."
         if kind != "mask" and not any((models / "MiniMax-H3-Comfy/diffusion_models" / f"minimax_h3_ref2va_pruned_{one}.safetensors").is_file()
                    for one in ("bf16", "int8_convrot")):  # either: Character Swap's install brings only the int8 file; finding a person is SAM's alone
+            if os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+                return "Download MiniMax H3 Ref2VA in Cockpit → Models → Imagination Studio, then restart Studio."
             return ("MiniMax H3 Ref2VA is not installed: run `" + (windows_cuda.setup_hint("library-h3,h3-shared") if native else
                     "bash oneshot-setup-spark.sh --ref2va") + "`.")
         if LORA[kind] and lora_file(LORA[kind]) is None:

@@ -100,6 +100,7 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, room=None, sec
     prefix = Path(os.environ.get("PREFIX", Path.home() / ".local/opt/tensorfold-studio"))
     models = Path(os.environ.get("SOUND_MODELS", prefix / "sound-models"))
     spark_models = Path(os.environ.get("SPARK_MODELS", Path.home() / "spark-studio-models")) / "Sound-Comfy"
+    strix = os.environ.get("STUDIO_STRIX_CONTAINER") == "1"
 
     def python(kind: str | None = None) -> Path:
         if WINCUDA and kind in KINDS:
@@ -128,6 +129,9 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, room=None, sec
         if kind == "foley" and not (prefix / "ComfyUI" / "custom_nodes" / "ComfyUI-MMAudio" / "nodes.py").is_file():
             gone.insert(0, "the ComfyUI-MMAudio nodes")
         if gone:
+            if strix:
+                bundle = "Stable Audio Open 1.0 (accept its terms on Hugging Face first)" if kind == "sfx" else "MMAudio (Foley)"
+                return f"Download {bundle} in Cockpit → Models → Imagination Studio, then restart Studio."
             why = (f"Stable Audio Open is not downloaded: its page on Hugging Face is gated, so accept its licence there "
                    f"(huggingface.co/stabilityai/stable-audio-open-1.0), sign in, then run `bash oneshot-setup-spark.sh --sound-legacy`." if kind == "sfx"
                    else f"Foley is not installed ({', '.join(Path(g).name for g in gone)}): run `{SPARK_INSTALL}`.")
@@ -286,6 +290,9 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, room=None, sec
             new = spark_audio3.status()
         else:
             new = windows_audio3.status()
+        if strix and not new["available"]:
+            new = {**new, "why": "Stable Audio 3 Small SFX is not qualified for this Strix image. Use Stable Audio Open 1.0.",
+                   "setup": None}
         selected = default_model(spark=spark)
         choices = {SFX_MODEL: {**kinds["sfx"], "id": SFX_MODEL,
                               "label": "Stable Audio Open 1.0 (legacy, optional)" if selected != SFX_MODEL else "Stable Audio Open 1.0",

@@ -92,6 +92,33 @@ elif [ "$PIN_KEPT" != "$PIN_SEED" ]; then
   printf '%s\n' "$PIN_SEED" > "$PREFIX/COMFYUI_PIN"
 fi
 
+# Link the image's optional node packs into fresh and existing prefixes.
+# A locally installed override is kept.
+for node in "$SEED_DIR"/extra-nodes/*; do
+  [ -d "$node" ] || continue
+  dest="$PREFIX/ComfyUI/custom_nodes/${node##*/}"
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    mkdir -p "$PREFIX/ComfyUI/custom_nodes"
+    ln -s "$node" "$dest"
+  fi
+done
+
+# Some upstream names differ from the names Studio checks. Keep the host
+# downloads in their original layout and expose the expected names in place.
+link_model() {
+  local source="$SPARK_MODELS/$1" dest="$SPARK_MODELS/$2"
+  if [ -s "$source" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    mkdir -p "$(dirname "$dest")"
+    ln -sr "$source" "$dest"
+  fi
+}
+link_model Sound-Comfy/stable-audio-open-1.0/model.safetensors Sound-Comfy/checkpoints/stable_audio_open_1.0.safetensors
+link_model Sound-Comfy/stable-audio-open-1.0/text_encoder/model.safetensors Sound-Comfy/text_encoders/stable_audio_open_t5_base.safetensors
+link_model Workflows-Comfy/minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors \
+  Workflows-Comfy/latent_upscale_models/minimax_h3_latent_upscaler_3d_bf16.safetensors
+link_model Action-LoRAs/production/video-upscaler/lora/h3upscale_v2_x2.safetensors \
+  Action-LoRAs/production/video-upscaler/h3upscale_v2_x2.safetensors
+
 # ComfyUI finds the models under SPARK_MODELS: the block docs/rocm-setup-recipe.md
 # section 3 writes, rewritten at every start so a moved models mount is picked up.
 cat > "$PREFIX/ComfyUI/extra_model_paths.yaml" <<YAML
@@ -135,6 +162,12 @@ YAML
 if [ "${1:-}" = "--prepare-only" ]; then
   say "prepared $PREFIX (ComfyUI pin $PIN_SEED, models at $SPARK_MODELS)"
   exit 0
+fi
+
+if ! timeout -k 5 20 bash "$STUDIO_DIR/scripts/setup-motion.sh" --models-only --verify > "$PREFIX/motion-bootstrap.log" 2>&1; then
+  if ! timeout -k 5 70 bash "$STUDIO_DIR/scripts/setup-motion.sh" --models-only >> "$PREFIX/motion-bootstrap.log" 2>&1; then
+    say "Motion Previs model setup is incomplete; see $PREFIX/motion-bootstrap.log."
+  fi
 fi
 
 # shellcheck source=container/agent-env.sh

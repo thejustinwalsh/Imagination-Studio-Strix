@@ -102,7 +102,7 @@ The image keeps the base image's `CMD /bin/bash` (Distrobox relies on it). The
 Studio is an explicit command: `imagination-studio`
 (`container/entrypoint.sh`), which `scripts/strix-container-run.sh` passes.
 
-### Graphics and other feature dependencies
+### Feature setup checklist
 
 The image includes Node, headless Chromium and Blender. Start Studio in
 Cockpit as usual. On first start the container installs the pinned
@@ -119,15 +119,34 @@ container; this doesn’t start an MCP session or a desktop window. Cockpit
 already passes `/dev/dri` and `/dev/kfd` through. Cycles HIP on `gfx1151`
 still needs a separate device and render check on the Strix host.
 
-| Feature | What the Strix image and Cockpit provide |
+Download the feature bundle in **Cockpit → Models → Imagination Studio**,
+then **Stop Studio → Start Studio** once after the downloads. A bundle pulls
+its missing prerequisites too. The table reports completeness of local
+files; GPU compatibility is a separate check. For gated Hugging Face models,
+accept the repository’s terms and sign in through Cockpit first.
+
+| Feature | How to enable it on Strix |
 |---|---|
-| Qwen-Image, FastH3, MiniMax Music 3, Drama 3 | Catalog downloads for four weight bundles. Video and music use ComfyUI; voice uses the PyTorch ROCm route. Hardware tests are separate from the smoke check. |
-| Graphics captions | Graphics runtime plus speech transcription. `faster-whisper` is installed; uncached speech can need a Whisper model download. The title smoke does not test transcription. |
-| Finish (Tesseract) | The encoder is present; the separately licensed `tsrct` and converter are not bundled. |
-| Motion Previs analysis, sound effects and Foley | The image does not provision Motion Previs’s optional analysis environment or the Stable Audio and MMAudio weights and node packs. |
-| Blockout | Studio can import Blockout’s shot exports. The separate Blockout scene editor is a desktop app and is not started by the Studio container. |
-| Optional picture models, H3 variants, character swap, upscale and removal | Additional weights and any required node packs are outside the four Cockpit download entries. Some routes require a newer ComfyUI or separate setup. |
-| Local Bolt engine, LoRA training, NVIDIA TensorFold engines | No Strix container setup or qualification. The CUDA engines are not the ROCm render path. |
+| Pictures and edits | **Qwen-Image Turbo**, **Qwen-Image Full**, or **FLUX3-K Fast and Full**; **MOSS-Image** is for pictures only. |
+| Video, first/last frames, and reference media | **FastH3** for video, **MiniMax H3 FL2VA** for the base first/last-frame route, **MiniMax H3 Ref2VA** for picture/video/audio references and its Turbo option. |
+| Library actions | **Turnaround sheet**, **Upscale video**, **Remove a person**, **Swap the character**, or **SAM 3.1 (Find a person)**. The image carries the pinned custom nodes; the bundles include their required weights and adapters. HDR finish uses the included ffmpeg. |
+| Music and voice | **MiniMax Music 3** and **Drama 3**. Music uses ComfyUI; Drama 3 uses the PyTorch ROCm route. |
+| Sound effects and Foley | **Stable Audio Open 1.0** (accept the gate) and **MMAudio (Foley)** (includes BigVGAN). |
+| Graphics, captions and Motion Previs | Graphics and Motion Previs set up on first start; no manual script. Motion Previs downloads its checksum-verified pose and depth models. Captions may fetch a Whisper model when first transcribing. |
+| Finish | Optional, separately licensed `tsrct` and its converter. Review Mirage’s terms and run the command below if you use Finish. |
+| Agent chat | Sign in with the provider in the Agent tab; CLI setup is automatic. The optional CLI update command is below. |
+| H3-Image, Stable Audio 3 Small SFX, YuE2, local Bolt, LoRA training | Not enabled by this Strix build. H3-Image needs a newer ComfyUI pin; the other routes need a compatible setup or separate qualification. |
+| Blender and Blockout | Blender is included headlessly; the Blender Agent connection is separate and Cycles HIP still needs hardware validation. Studio imports Blockout shot exports; its desktop editor is separate. |
+
+The only optional installer to run for the listed Strix features is Finish:
+
+```bash
+podman exec imagination-studio-strix bash /opt/studio/scripts/setup-finish.sh
+```
+
+This installs into the mounted runtime prefix. Do not run native `oneshot-setup.sh`,
+`oneshot-setup-spark.sh`, or CUDA engine installers in this container. For a
+failed automatic setup, check `<Data root>/prefix/{graphics,motion,agent}-bootstrap.log`.
 
 ### Claude Code and Codex in the Agent tab
 

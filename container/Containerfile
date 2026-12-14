@@ -47,7 +47,7 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
 # scan), awk (the render scripts) and xz (the pinned ffmpeg tarball below). The
 # base image's own packages are left untouched; this only adds what is missing.
 RUN set -eux; \
-    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz chromium-headless blender; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz unzip git chromium-headless blender mesa-libGL; \
     dnf clean all; rm -rf /var/cache/dnf/*
 
 # The Studio's code. No .git ever enters the image (.containerignore /
@@ -82,10 +82,29 @@ RUN set -eux; \
     test -f /opt/studio-seed/ComfyUI/main.py; \
     printf '%s\n' "${COMFYUI_PIN}" > /opt/studio-seed/COMFYUI_PIN
 
+# Reuse the native recipe's three pinned Library node packs, without weights.
+# MMAudio uses its upstream requirements, with every existing Python package held below.
+RUN set -eux; \
+    PREFIX=/opt/studio-seed GIT_LFS_SKIP_SMUDGE=1 bash /opt/studio/spark/setup-workflows.sh --nodes-only; \
+    mkdir -p /opt/studio-seed/extra-nodes; \
+    for node in ComfyUI-H3-ContactSheet ComfyUI-H3-Video-Upsampler h3-relay; do \
+      mv "/opt/studio-seed/ComfyUI/custom_nodes/$node" /opt/studio-seed/extra-nodes/; \
+      rm -rf "/opt/studio-seed/extra-nodes/$node/.git"; \
+    done; \
+    mma=8eaeb72edc3aaf2059b57f2d96a1f6f689f19ae2; \
+    curl -fsSL "https://github.com/kijai/ComfyUI-MMAudio/archive/$mma.tar.gz" -o /tmp/mmaudio.tar.gz; \
+    mkdir /opt/studio-seed/extra-nodes/ComfyUI-MMAudio; \
+    tar -xzf /tmp/mmaudio.tar.gz --strip-components=1 -C /opt/studio-seed/extra-nodes/ComfyUI-MMAudio; \
+    rm -f /tmp/mmaudio.tar.gz
+
 # 3. ComfyUI's requirements and the Studio's own, both under the constraints.
 RUN set -eux; \
     /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -r /opt/studio-seed/ComfyUI/requirements.txt; \
-    /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -r /opt/studio/container/studio-requirements.txt
+    /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -r /opt/studio/container/studio-requirements.txt; \
+    /opt/venv/bin/python -m pip list --format=freeze > /tmp/hold-studio.txt; \
+    /opt/venv/bin/python -m pip install -c /tmp/gpu-constraints.txt -c /tmp/hold-studio.txt \
+      -r /opt/studio-seed/extra-nodes/ComfyUI-MMAudio/requirements.txt; \
+    /opt/venv/bin/python -c 'import open_clip, torchdiffeq, timm, librosa, accelerate, omegaconf'
 
 # 4. The GPU packages are unchanged after the installs and HIP support remains;
 #    the recorded lock (when the repo has one) matches the live venv; the full
@@ -145,6 +164,13 @@ RUN set -eux; \
       --no-audit --no-fund @openai/codex@0.177.4; \
     /opt/studio-agent-cli/bin/codex --version; \
     rm -rf /tmp/studio-agent-npm
+
+# Motion analysis uses a CPU-only environment, separate from the ROCm venv.
+RUN set -eux; \
+    /opt/venv/bin/python -m venv /opt/studio-motion; \
+    /opt/studio-motion/bin/python -m pip install --no-cache-dir --only-binary :all: -r /opt/studio/app/motion-requirements.txt; \
+    /opt/studio-motion/bin/python -c 'import cv2, mediapipe, onnxruntime'
+ENV MOTION_PYTHON=/opt/studio-motion/bin/python
 
 # 7. The Studio is an explicit command; the base image's CMD stays /bin/bash.
 RUN set -eux; \

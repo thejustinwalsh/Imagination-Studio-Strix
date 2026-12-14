@@ -428,6 +428,17 @@ installer downloads its pieces from the author's own page, at the version named 
   operator’s volume at startup, under Anthropic’s terms. It is not redistributed
   in the public image: <https://github.com/anthropics/claude-code>.
 
+## Strix Halo optional workflows
+
+The Strix image packages unmodified copies of the three Library node packs at
+the source commits listed above and in `spark/setup-workflows.sh`, and
+`ComfyUI-MMAudio` at `8eaeb72edc3aaf2059b57f2d96a1f6f689f19ae2` (MIT;
+<https://github.com/kijai/ComfyUI-MMAudio>). The copies retain their own
+licenses. The separate Motion Previs CPU environment uses the dependencies
+listed above; it downloads its checksum-verified models into the operator
+volume, like the original installer. Cockpit downloads model weights from
+their respective repositories rather than redistributing them.
+
 ## Geist and Instrument Serif
 
 - **Geist** and **Geist Mono**, Copyright 2024 The Geist Project Authors, <https://github.com/vercel/geist-font>.

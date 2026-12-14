@@ -15,6 +15,31 @@ import server
 import sparks
 
 
+def test_strix_ref2va_is_enabled_by_the_cockpit_bundle_layout(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_STRIX_CONTAINER", "1")
+    monkeypatch.setattr(server, "SPARK", True)
+    monkeypatch.setattr(server, "SPARK_REF2VA", tmp_path / "MiniMax-H3-Comfy")
+    for asset in (
+        "MiniMax-H3-Comfy/diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors",
+        "MiniMax-H3-Comfy/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+    ):
+        path = tmp_path / asset
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert not server.ref2va_ready()
+    assert not server.ref2va_turbo_ready()
+    for asset in (
+        "FastH3-Comfy/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "FastH3-Comfy/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+        "FastH3-Comfy/vae/minimax_h3_audio_vae_fp32.safetensors",
+    ):
+        path = tmp_path / asset
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert server.ref2va_ready()
+    assert server.ref2va_turbo_ready()
+
+
 def card_guard(available_mb, frames=22):
     return server.memory_guard.check(864, 480, frames, available_mb=available_mb,
                                      total_mb=98304, card=True)

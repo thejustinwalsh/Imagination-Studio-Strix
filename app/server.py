@@ -1211,6 +1211,12 @@ def image_models() -> list[str]:
             folder = Path(os.environ.get("SPARK_MODELS", Path.home() / "spark-studio-models")) / "FLUX3-K-Comfy"
             ready = (any((folder / "diffusion_models" / unet).is_file() for unet in unets)
                      and (folder / "system_prompts.json").is_file())
+            if ready and os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+                ready = all((folder / asset).is_file() for asset in (
+                    "text_encoders/qwen3vl_4b_bf16.safetensors",
+                    "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
+                    "vae/flux2-vae.safetensors",
+                ))
         else:
             folder = Path(os.environ.get("FLUX3_MODEL_DIR", Path.home() / "flux3-models"))
             ready = ((ZIG_ENGINE.parent / "flux3-venv" / "bin" / "python").exists()
@@ -1297,6 +1303,10 @@ def image_model_env(params: dict) -> dict:
     if name not in IMAGE_MODELS:
         raise HTTPException(400, f"unknown picture model {name}: one of {', '.join(IMAGE_MODELS)}")
     if name not in image_models():
+        if os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+            reason = ("requires a newer ComfyUI than this Strix image pins." if name == "h3-image" else
+                      "download its bundle in Cockpit → Models → Imagination Studio, then restart Studio.")
+            raise HTTPException(400, f"{IMAGE_MODELS[name][0]}: {reason}")
         how = {"qwen": "", "qwen-full": " --image-edit", "moss-image": " --moss", "h3-image": " --h3-image"}.get(name, " --flux3")
         raise HTTPException(400, f"{IMAGE_MODELS[name][0]} is not installed here: oneshot-setup.sh{how} adds it"
                                  + (" (Machine → Models & weights shows what is missing)" if name == "qwen" else ""))
@@ -1332,6 +1342,14 @@ def ref2va_ready() -> bool:
     the text encoder and decoders every install has. A Mac feature: the passes run on the MLX engine."""
 
     if SPARK:
+        if os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+            shared = SPARK_REF2VA.parent / "FastH3-Comfy"
+            if not all((shared / asset).is_file() for asset in (
+                "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+                "vae/minimax_h3_audio_vae_fp32.safetensors",
+            )):
+                return False
         return any(SPARK_REF2VA.glob("diffusion_models/minimax_h3_ref2va_pruned_*.safetensors"))
     model = Path(os.environ.get("H3_MODEL_DIR", Path.home() / "h3-models/MiniMax-H3"))
     return any((model / "Ref2VA" / "transformer").glob("*.safetensors"))
@@ -1372,7 +1390,7 @@ def custom(params: dict) -> tuple[dict, bool]:
 
 def ref2va_turbo_ready() -> bool:
     if SPARK:
-        return ((SPARK_REF2VA / "diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors").is_file()
+        return (ref2va_ready() and (SPARK_REF2VA / "diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors").is_file()
                 and (SPARK_REF2VA / "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors").is_file())
     return ref2va_ready() and (ZIG_ENGINE.parent / "adapters" / REF2VA_ADAPTER).is_file()
 
@@ -1417,10 +1435,12 @@ def references(params: dict) -> dict:
         raise HTTPException(400, "reference audio needs a reference picture or video beside it: the model does not take sound alone")
     if params.get("image") or params.get("first_frame_from"):
         raise HTTPException(400, "references do not combine with a first frame")
+    setup = ("Download MiniMax H3 Ref2VA in Cockpit → Models → Imagination Studio, then restart Studio."
+             if os.environ.get("STUDIO_STRIX_CONTAINER") == "1" else "oneshot-setup.sh --ref2va adds it.")
     if not ref2va_ready():
-        raise HTTPException(400, "MiniMax H3 Ref2VA is not installed here (oneshot-setup.sh --ref2va adds it)")
+        raise HTTPException(400, f"MiniMax H3 Ref2VA is not installed here. {setup}")
     if params.get("ref_turbo") and not ref2va_turbo_ready():
-        raise HTTPException(400, "the Ref2VA Turbo adapter is not installed here (oneshot-setup.sh --ref2va adds it)")
+        raise HTTPException(400, f"The Ref2VA Turbo adapter is not installed here. {setup}")
     missing = [path for path in pictures + videos + audios if not Path(path).is_file()]
     if missing:
         raise HTTPException(400, f"no reference file at {relative(Path(missing[0]))}")
@@ -2680,6 +2700,7 @@ def state() -> dict:
             "zig": zig_ready() and not local_windows, "turbo": turbo_ready() and not SPARK and not local_windows,
             "x2": not SPARK and not local_windows,
             "ref2va": ref2va_ready(), "ref2va_turbo": ref2va_turbo_ready(), "reference_limit": REFERENCE_LIMIT,
+            "strix_container": os.environ.get("STUDIO_STRIX_CONTAINER") == "1",
             # reference videos and audio: wherever Ref2VA is installed
             "ref_media": ref2va_ready(), "reference_video_limit": REFERENCE_VIDEO_LIMIT,
             "reference_audio_limit": REFERENCE_AUDIO_LIMIT, "reference_total": REFERENCE_TOTAL,

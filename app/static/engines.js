@@ -52,7 +52,7 @@ const ENGINE_PAGES = {
       { art: "start-scout", sign: "video", title: "Scout, then animate", one: "First frames in one load; pick one, then roll", run: () => startCreate({ goes: "video", start: "scout" }, 1) },
       { art: "act-video-own", sign: "video", title: "From your picture", one: "Your own first frame", run: () => startCreate({ goes: "video", start: "own" }, 1) },
       { art: "act-video-refs", sign: "video", title: "References", one: "Keep a face, a motion or a voice", run: () => startCreate({ goes: "video", start: "refs" }, 1),
-        off: S && S.ref2va ? "" : "Needs Ref2VA: oneshot-setup.sh --ref2va" },
+         off: S && S.ref2va ? "" : S && S.strix_container ? "Download MiniMax H3 Ref2VA in Cockpit → Models" : "Needs Ref2VA: oneshot-setup.sh --ref2va" },
       { art: "start-long", sign: "video", title: "A long take", one: "Chained clips, 30 seconds and up", run: () => { const k = longFirst(); startCreate({ goes: "video", start: "text", ...(k ? { seconds: k } : {}) }); } },
       S && S.sharp ? { art: "start-sharp", sign: "video", title: "Sharp Spec", one: "Sam's locked recipe: 1376 × 768, 8 passes", run: () => { if (typeof sharpCreate === "function") sharpCreate(); go("Create"); } } : null].filter(Boolean) }),
   previs: () => ({ line: "Motion taken from a clip, and sets your own agent builds in Blender or Blockout.", marks: [mark("claude"), mark("codex")],

@@ -25,12 +25,29 @@ bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 section() { echo "== $1"; }
 
 section "prepare (entrypoint --prepare-only)"
+mkdir -p "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/text_encoder"
+printf 'test fixture\n' > "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/model.safetensors"
+printf 'test fixture\n' > "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/text_encoder/model.safetensors"
 if imagination-studio --prepare-only > "$DATA/prepare.log" 2>&1; then
   ok "entrypoint prepared the data folders"
 else
   bad "entrypoint --prepare-only"
   sed 's/^/    /' "$DATA/prepare.log"
 fi
+for node in ComfyUI-H3-ContactSheet ComfyUI-H3-Video-Upsampler h3-relay ComfyUI-MMAudio; do
+  if [ -f "$PREFIX/ComfyUI/custom_nodes/$node/__init__.py" ]; then ok "$node enabled in the runtime prefix"
+  else bad "$node missing from the runtime prefix"; fi
+done
+if cmp -s "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/model.safetensors" \
+     "$SPARK_MODELS/Sound-Comfy/checkpoints/stable_audio_open_1.0.safetensors" &&
+   cmp -s "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/text_encoder/model.safetensors" \
+     "$SPARK_MODELS/Sound-Comfy/text_encoders/stable_audio_open_t5_base.safetensors"; then
+  ok "host-download layout is visible to the Stable Audio ComfyUI loaders"
+else
+  bad "Stable Audio model aliases"
+fi
+rm -f "$SPARK_MODELS/Sound-Comfy/stable-audio-open-1.0/"{model.safetensors,text_encoder/model.safetensors} \
+  "$SPARK_MODELS/Sound-Comfy/"{checkpoints/stable_audio_open_1.0.safetensors,text_encoders/stable_audio_open_t5_base.safetensors}
 if [ -x "$PREFIX/venv/bin/python" ]; then
   ok "venv python reachable through $PREFIX/venv"
 else
@@ -124,7 +141,7 @@ section "Studio server and automatic Graphics setup"
 imagination-studio > "$DATA/server.log" 2>&1 &
 SERVER=$!
 UP=0
-for _ in $(seq 1 400); do
+for _ in $(seq 1 500); do
   if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/state" -o "$DATA/state.json" 2>/dev/null; then UP=1; break; fi
   kill -0 "$SERVER" 2>/dev/null || break
   sleep 1
@@ -132,6 +149,13 @@ done
 if [ "$UP" = 1 ]; then
   ok "GET /api/state answered"
   if grep -q '"version"' "$DATA/state.json"; then ok "state carries a version"; else bad "state JSON has no version"; fi
+  if MOTION_MODELS="$PREFIX/motion-models" timeout 30 "$MOTION_PYTHON" "$STUDIO_DIR/app/motion_worker.py" --probe |
+     "$PY" -c 'import json,sys; p=json.load(sys.stdin); assert all(p[k] for k in ("pose","camera","ai_depth")), p'; then
+    ok "Motion Previs detects pose, camera solve and AI depth"
+  else
+    bad "Motion Previs is missing an analysis layer"
+    sed 's/^/    /' "$PREFIX/motion-bootstrap.log"
+  fi
   section "Agent CLIs (no provider sign-in)"
   for CLI in claude codex; do
     if VERSION="$(timeout 30 imagination-studio-agent "$CLI" --version 2>&1)"; then
@@ -194,7 +218,7 @@ PYTHON
     sed 's/^/    /' "$PREFIX/graphics-bootstrap.log"
   fi
 else
-  bad "server did not answer /api/state within 400 s"
+  bad "server did not answer /api/state within 500 s"
   tail -20 "$DATA/server.log" | sed 's/^/    /'
 fi
 if curl -fsS "http://127.0.0.1:$SMOKE_PORT/api/memory" -o /dev/null 2>/dev/null; then

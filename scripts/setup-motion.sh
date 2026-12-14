@@ -2,6 +2,7 @@
 # Motion Previs: the analysis packages and models behind the Motion Previs tab, in an environment of their own.
 #   bash scripts/setup-motion.sh            # install or complete
 #   bash scripts/setup-motion.sh --verify   # check an existing install, download nothing
+#   bash scripts/setup-motion.sh --models-only  # use an already provisioned CPU runtime
 # oneshot-setup.sh --motion and oneshot-setup-spark.sh --motion run this. It adds, under $PREFIX
 # (default ~/.local/opt/tensorfold-studio):
 #   motion-venv/     MediaPipe, OpenCV, ONNX Runtime and NumPy (app/motion-requirements.txt)
@@ -18,7 +19,14 @@ VENV="$PREFIX/motion-venv"; MODELS="${MOTION_MODELS:-$PREFIX/motion-models}"
 # pinned floor for the per-package fallback below: the same versions app/motion-requirements.txt installs as a set,
 # kept in one table so a bump moves both. bump deliberately, the CI floor is this table.
 FALLBACK_PACKAGES=("numpy>=2,<3" "opencv-contrib-python==5.0.0.93" "onnxruntime==1.31.0" "mediapipe==1.1.0")
-VERIFY=0; [ "${1:-}" = "--verify" ] && VERIFY=1
+VERIFY=0; MODELS_ONLY=0
+for option in "$@"; do
+  case "$option" in
+    --verify) VERIFY=1 ;;
+    --models-only) MODELS_ONLY=1 ;;
+    *) echo "usage: setup-motion.sh [--verify] [--models-only]" >&2; exit 2 ;;
+  esac
+done
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 ok() { echo "  ✓ $*"; }
 note() { echo "  ! $*"; }
@@ -43,15 +51,15 @@ fetch() {  # path, sha256, url: a file that is there with the right hash is kept
   mv "$path.partial" "$path"
 }
 
-echo "==> Motion Previs: analysis environment -> $VENV"
-if [ ! -x "$VENV/bin/python" ]; then
+[ "$MODELS_ONLY" = 1 ] || echo "==> Motion Previs: analysis environment -> $VENV"
+if [ "$MODELS_ONLY" = 0 ] && [ ! -x "$VENV/bin/python" ]; then
   [ "$VERIFY" = 0 ] || { note "no environment at $VENV: pose, the camera solve and AI depth are off"; exit 1; }
   command -v uv >/dev/null || { echo "uv required (brew install uv, or https://astral.sh/uv)" >&2; exit 1; }
   # the Studio's Python on each machine: 3.11 on a Mac, 3.12 on a DGX Spark
   if [ "$(uname -s)" = Darwin ]; then uv venv -q -p "$(command -v python3.11 || echo 3.11)" "$VENV"
   else uv venv -q --python 3.12 --python-preference only-managed "$VENV"; fi
 fi
-if [ "$VERIFY" = 0 ]; then
+if [ "$MODELS_ONLY" = 0 ] && [ "$VERIFY" = 0 ]; then
   # a package without a wheel for this machine is left out instead of failing the install: its layer reports itself as
   # not available and the others still work
   uv pip install -q -p "$VENV/bin/python" --only-binary :all: -r "$HERE/app/motion-requirements.txt" || {
@@ -64,10 +72,14 @@ if [ "$VERIFY" = 0 ]; then
 fi
 
 echo "==> Motion Previs: models -> $MODELS"
+MISSING=0
 while read -r name want url; do
-  fetch "$MODELS/$name" "$want" "$url" && ok "$name" || note "$name is missing: that pose model is not offered"
+  fetch "$MODELS/$name" "$want" "$url" && ok "$name" || { note "$name is missing: that pose model is not offered"; MISSING=1; }
 done <<< "$POSE"
-fetch "$MODELS/$DEPTH_NAME" "$DEPTH_SHA256" "$DEPTH_URL" && ok "$DEPTH_NAME (Depth-Anything-small, ONNX)" || note "no Depth-Anything-small: the ffmpeg depth proxy stands in"
+fetch "$MODELS/$DEPTH_NAME" "$DEPTH_SHA256" "$DEPTH_URL" && ok "$DEPTH_NAME (Depth-Anything-small, ONNX)" || {
+  note "no Depth-Anything-small: the ffmpeg depth proxy stands in"; MISSING=1;
+}
+[ "$MODELS_ONLY" = 0 ] || exit "$MISSING"
 
 MOTION_MODELS="$MODELS" "$VENV/bin/python" "$HERE/app/motion_worker.py" --probe | "$VENV/bin/python" -c '
 import json, sys

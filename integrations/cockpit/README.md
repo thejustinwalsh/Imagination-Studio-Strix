@@ -41,7 +41,7 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   access hostname**, save and restart Studio. This additionally requires the
   access key for Agent requests over that hostname.
 - **Models panel** (`backends/studio/models.py`): the Studio's model trees
-  (Qwen-Image-2.1 Turbo, FastH3, MiniMax Music 3, Drama 3) as catalog records
+  (including image, H3/Ref2VA, Library, music, voice, and sound bundles) as catalog records
   with pinned repository revisions and measured byte sizes — a first-class
   panel, not an informational list. **Download / Repair** fetches whatever of a
   tree is missing on the host with Cockpit's own `hf`, into the models folder
@@ -55,6 +55,10 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   projects and the access key stay under **Data root**. Existing model files
   stay where they are; copy them to the new directory or use **Download /
   Repair**. Clear the field and save to use `<Data root>/models` again.
+  A bundle downloads its missing prerequisites too. Restart Studio once after
+  all downloads so the container activates the files. The
+  [feature setup checklist](../../docs/strix-halo-container.md#feature-setup-checklist)
+  maps each feature to its bundle and lists the remaining optional setup.
 - **Catalog**: one toolbox record on the `strix-halo` platform
   (`strix-halo-studio-container`, runtime profile `amd-rocm-keep-groups`,
   experimental maturity) and a `studio` section in `models.json`. The

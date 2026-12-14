@@ -60,6 +60,7 @@ function trainPanel() { const info = TR.info, f = TR.form;
   const head = el("div", { class: "kv" }, el("b", {}, "Train a LoRA"), info && info.ready ? el("span", { class: "tag2 ok" }, card ? "Ready on this GPU." : "Ready on this Spark") : null);
   const line = el("p", { class: "note" }, "Your own clips or stills become a look or a character the video model can use: at least " + trainLeast() + ", each clip 5 seconds or longer. It trains on this " + (card ? "GPU" : "DGX Spark") + " and lands here in Looks.");
   if (!info) return el("div", { class: "panel train" }, head, line, el("div", { class: "note" }, "Loading…"));
+  if (info.unsupported) return el("div", { class: "panel train" }, head, line, el("div", { class: "note" }, info.missing.join("; ")));
   if (!info.spark) return el("div", { class: "panel train" }, head, line, el("div", { class: "note" }, "Training a LoRA runs on a DGX Spark. On the Spark: " + (info.setup || TRAIN_SETUP)));
   if (!info.ready) return el("div", { class: "panel train" }, head, line,
     el("div", { class: "note" }, card ? "Training is not set up on this GPU yet. Run once: " : "Training is not set up on this Spark yet. Run once: ", el("code", {}, info.setup || TRAIN_SETUP)),

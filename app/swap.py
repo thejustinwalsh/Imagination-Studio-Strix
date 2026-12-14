@@ -130,6 +130,10 @@ def attach(home: Path, pack: Path, spark: bool, inside, relative, media_seconds,
         if not spark:
             return "Character Swap runs on an NVIDIA GPU (a DGX Spark, an RTX Pro 6000) with MiniMax H3 Ref2VA, not on a Mac."
         native = windows_cuda.active()
+        if os.environ.get("STUDIO_STRIX_CONTAINER") == "1" and (
+                not any((models() / one).is_file() for one in REF2VA)
+                or not all((models() / one).is_file() for one in (SAM, TURBO, SWAP_LORA))):
+            return "Download Library: Swap the character in Cockpit → Models → Imagination Studio, then restart Studio."
         # the command this machine's installer takes
         install = windows_cuda.setup_hint("swap") if native else INSTALL_CARD if on_card() else INSTALL
         if not any((models() / one).is_file() for one in REF2VA):

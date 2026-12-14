@@ -16,8 +16,8 @@
 set -euo pipefail
 PREFIX="${PREFIX:-$HOME/.local/opt/tensorfold-studio}"
 MODELS="${SPARK_MODELS:-$HOME/spark-studio-models}"
-VERIFY=0; NOMODELS=0
-for arg in "$@"; do case "$arg" in --verify) VERIFY=1;; --no-models) NOMODELS=1;; *) echo "usage: setup-workflows.sh [--verify] [--no-models]" >&2; exit 2;; esac; done
+VERIFY=0; NOMODELS=0; NODES_ONLY=0
+for arg in "$@"; do case "$arg" in --verify) VERIFY=1;; --no-models) NOMODELS=1;; --nodes-only) NODES_ONLY=1;; *) echo "usage: setup-workflows.sh [--verify] [--no-models | --nodes-only]" >&2; exit 2;; esac; done
 COMFY="$PREFIX/ComfyUI"
 [ -f "$COMFY/main.py" ] || { echo "no ComfyUI at $COMFY: run oneshot-setup-spark.sh first" >&2; exit 1; }
 bad=0
@@ -35,6 +35,7 @@ node() {
 node ComfyUI-H3-ContactSheet     https://github.com/matlowai/ComfyUI-H3-ContactSheet     3c8c8c66e69362e5abf9cf4c4e693baddab90ca3
 node ComfyUI-H3-Video-Upsampler  https://github.com/dntpi/ComfyUI-H3-Video-Upsampler     36cb612ec3df30094eeb4fec66f1528925ebba73
 node h3-relay                    https://github.com/akatz-ai/h3-relay                    cf489b7f2472fdf33866fae36de49aea03ef464f
+[ "$NODES_ONLY" = 0 ] || exit "$bad"
 
 # model <repository> <file in it> <folder under $MODELS/Workflows-Comfy> <name there> <sha256>
 model() {

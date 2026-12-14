@@ -47,6 +47,8 @@ CONVERTER_VERSION = "0.3.0"    # Tesseract Converter built on the same FX schema
 # natively on Windows: scripts\setup-windows-finish.ps1 (the windows-x86_64 release; on Windows on Arm it runs through
 # Windows' own x64 emulation)
 SETUP = ("powershell -ExecutionPolicy Bypass -File scripts\\setup-windows-finish.ps1" if sys.platform == "win32"
+         else "podman exec imagination-studio-strix bash /opt/studio/scripts/setup-finish.sh"
+         if os.environ.get("STUDIO_STRIX_CONTAINER") == "1"
          else "bash scripts/setup-finish.sh")
 # the song's level under the cut and how far it dips under the dialogue, in dB, for each mix
 MIXES = {"dialogue": (-18.0, 12.0), "balanced": (-10.0, 12.0), "music": (-5.0, 6.0)}

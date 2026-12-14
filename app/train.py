@@ -120,6 +120,9 @@ def installed_commit(musubi: Path) -> str:
 def ready() -> dict:
     """Whether this machine can train: {"ready", "missing": [what is not there], "setup", "optimizer", "spark"}."""
 
+    if os.environ.get("STUDIO_STRIX_CONTAINER") == "1":
+        return {"ready": False, "spark": True, "missing": ["LoRA training has no qualified ROCm setup in this image."],
+                "setup": None, "optimizer": None, "unsupported": True}
     if not spark():
         return {"ready": False, "spark": False, "missing": ["a DGX Spark (or an RTX Spark N1X with the native CUDA tier): training runs on one"],
                 "setup": SETUP, "optimizer": None}

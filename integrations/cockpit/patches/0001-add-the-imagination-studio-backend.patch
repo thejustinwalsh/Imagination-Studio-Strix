@@ -1,4 +1,4 @@
-From 0a8812570d2697101b023c6be38cb404e9735ed7 Mon Sep 17 00:00:00 2001
+From 462809205749a8efd78517d66142064028ad0834 Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -34,19 +34,19 @@ A registered Python backend for the Imagination Studio Strix Halo container
 Experimental: no hardware validation yet. The standalone path remains the
 supported one until the container is validated on Strix Halo.
 ---
- ai_toolbox_cockpit/assets/models.json         | 177 ++++++++++
+ ai_toolbox_cockpit/assets/models.json         | 387 ++++++++++++++++++
  ai_toolbox_cockpit/assets/toolboxes.json      |  23 +-
  ai_toolbox_cockpit/backends/registry.py       |   3 +
  .../backends/studio/__init__.py               |   1 +
- .../backends/studio/model_manager.py          | 194 +++++++++++
- ai_toolbox_cockpit/backends/studio/models.py  | 179 ++++++++++
- ai_toolbox_cockpit/backends/studio/runner.py  | 189 +++++++++++
- ai_toolbox_cockpit/backends/studio/server.py  | 279 ++++++++++++++++
+ .../backends/studio/model_manager.py          | 213 ++++++++++
+ ai_toolbox_cockpit/backends/studio/models.py  | 190 +++++++++
+ ai_toolbox_cockpit/backends/studio/runner.py  | 189 +++++++++
+ ai_toolbox_cockpit/backends/studio/server.py  | 279 +++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
  tests/test_app.py                             |  34 +-
- tests/test_studio_commands.py                 | 311 ++++++++++++++++++
- 12 files changed, 1397 insertions(+), 5 deletions(-)
+ tests/test_studio_commands.py                 | 318 ++++++++++++++
+ 12 files changed, 1644 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -55,10 +55,10 @@ supported one until the container is validated on Strix Halo.
  create mode 100644 tests/test_studio_commands.py
 
 diff --git a/ai_toolbox_cockpit/assets/models.json b/ai_toolbox_cockpit/assets/models.json
-index 98785a4..e765013 100644
+index 98785a4..fb9ab77 100644
 --- a/ai_toolbox_cockpit/assets/models.json
 +++ b/ai_toolbox_cockpit/assets/models.json
-@@ -9379,6 +9379,183 @@
+@@ -9379,6 +9379,393 @@
            "serving_context": 8192
          }
        ]
@@ -237,6 +237,216 @@ index 98785a4..e765013 100644
 +              "size_bytes": 103580
 +            }
 +          ]
++        },
++        {
++          "id": "studio-qwen-full",
++          "name": "Qwen-Image-2.1 Full (40-step pictures and edits)",
++          "repo": "Comfy-Org/Qwen-Image-2.1",
++          "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
++          "directory": "Qwen-Image-2.1-Comfy",
++          "license": "Qwen Research License (non-commercial)",
++          "requires": ["studio-qwen-image-2-1-turbo"],
++          "files": [
++            {"path": "diffusion_models/qwen_image_2.1_bf16.safetensors", "size_bytes": 14230280616}
++          ]
++        },
++        {
++          "id": "studio-ref2va",
++          "name": "MiniMax H3 Ref2VA (reference video and Turbo)",
++          "repo": "Comfy-Org/MiniMax-H3",
++          "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
++          "directory": "MiniMax-H3-Comfy",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-fasth3"],
++          "files": [
++            {"path": "diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors", "size_bytes": 40225724176},
++            {"path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "size_bytes": 1956193000}
++          ]
++        },
++        {
++          "id": "studio-h3-fl2va",
++          "name": "MiniMax H3 FL2VA (first-and-last-frame model)",
++          "repo": "Comfy-Org/MiniMax-H3",
++          "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
++          "directory": "MiniMax-H3-Comfy",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-fasth3"],
++          "files": [
++            {"path": "diffusion_models/minimax_h3_fl2va_pruned_bf16.safetensors", "size_bytes": 40225724176}
++          ]
++        },
++        {
++          "id": "studio-flux-prompts",
++          "name": "FLUX3-K prompt settings",
++          "repo": "black-forest-labs/flux-3-image-klein-pup",
++          "revision": "a57899549f8f6f64c6c4d88db30827d496ff76d0",
++          "directory": "FLUX3-K-Comfy",
++          "license": "Apache-2.0",
++          "files": [
++            {"path": "system_prompts.json", "size_bytes": 12602}
++          ]
++        },
++        {
++          "id": "studio-flux3",
++          "name": "FLUX3-K Fast and Full",
++          "repo": "black-forest-labs/flux-3-image-klein-comfy",
++          "revision": "09192d1abae1e57e1a2fcbc5b701cd1d9e2abd51",
++          "directory": "FLUX3-K-Comfy",
++          "license": "FLUX Kommunity License (gated; check output terms)",
++          "requires": ["studio-flux-prompts"],
++          "files": [
++            {"path": "diffusion_models/flux3-image-klein-bf16.safetensors", "size_bytes": 11097404512},
++            {"path": "diffusion_models/flux3-image-klein-base-bf16.safetensors", "size_bytes": 11076957072},
++            {"path": "text_encoders/qwen3vl_4b_bf16.safetensors", "size_bytes": 8875719408},
++            {"path": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors", "size_bytes": 9748113996},
++            {"path": "vae/flux2-vae.safetensors", "size_bytes": 336211292}
++          ]
++        },
++        {
++          "id": "studio-moss",
++          "name": "MOSS-Image (pictures)",
++          "repo": "Comfy-Org/MOSS-Image",
++          "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
++          "directory": "MOSS-Image-Comfy",
++          "license": "Apache-2.0",
++          "files": [
++            {"path": "diffusion_models/moss_image_sft_bf16.safetensors", "size_bytes": 10164655808},
++            {"path": "text_encoders/qwen3.5_9b_bf16.safetensors", "size_bytes": 19306312328},
++            {"path": "vae/flux2-vae_small.safetensors", "size_bytes": 249521340}
++          ]
++        },
++        {
++          "id": "studio-sam",
++          "name": "SAM 3.1 (Find a person)",
++          "repo": "Comfy-Org/sam3.1",
++          "revision": "7bb8374780a725b4353ed31f3a9395c9742b5621",
++          "directory": "Workflows-Comfy",
++          "license": "SAM License",
++          "files": [
++            {"path": "checkpoints/sam3.1_multiplex_fp16.safetensors", "size_bytes": 1745546848}
++          ]
++        },
++        {
++          "id": "studio-latent-upscaler",
++          "name": "H3 latent upscaler weights",
++          "repo": "LBH-123-AI/Minimax_h3_latent_Upscaler",
++          "revision": "85a0187096046badc0a71ab6bd6be182ab06c0f4",
++          "directory": "Workflows-Comfy",
++          "license": "Apache-2.0",
++          "files": [
++            {"path": "minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors", "size_bytes": 690592992}
++          ]
++        },
++        {
++          "id": "studio-turnaround",
++          "name": "Library: Turnaround sheet",
++          "repo": "matlod/minimax-h3-turnaround",
++          "revision": "791cceae539e19b297c08e26ff9d8246d231b89a",
++          "directory": "Action-LoRAs/production/turnaround",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-ref2va"],
++          "files": [
++            {"path": "minimax_h3_five_view_512_s1500.safetensors", "size_bytes": 63103776}
++          ]
++        },
++        {
++          "id": "studio-remove",
++          "name": "Library: Remove a person",
++          "repo": "akatz-ai/MiniMax-H3-Person-Remover-LoRA",
++          "revision": "fe136b3dc93aea993b9f194d48ea9859fdc2de14",
++          "directory": "Action-LoRAs/production/person-remover",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-ref2va", "studio-sam"],
++          "files": [
++            {"path": "H3-Person-Remover-V1.safetensors", "size_bytes": 155110584}
++          ]
++        },
++        {
++          "id": "studio-upscale",
++          "name": "Library: Upscale video",
++          "repo": "sandpies/ComfyUI-H3-Video-Upsampler",
++          "revision": "9337fe00d0753d249aba6181b81d3b6a62bccb52",
++          "directory": "Action-LoRAs/production/video-upscaler",
++          "license": "See the pinned model card; MiniMax H3 terms apply to the model",
++          "requires": ["studio-ref2va", "studio-latent-upscaler"],
++          "files": [
++            {"path": "lora/h3upscale_v2_x2.safetensors", "size_bytes": 620285992}
++          ]
++        },
++        {
++          "id": "studio-swap-turbo",
++          "name": "Character Swap Turbo adapter",
++          "repo": "lightx2v/Minimax-h3-Turbo",
++          "revision": "3ec17a324ced54151364f24f8b5fb6bf7e26414f",
++          "directory": "MiniMax-H3-Comfy/loras",
++          "license": "Apache-2.0",
++          "files": [
++            {"path": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors", "size_bytes": 1956193000}
++          ]
++        },
++        {
++          "id": "studio-ref2va-int8",
++          "name": "MiniMax H3 Ref2VA INT8 (Character Swap)",
++          "repo": "Comfy-Org/MiniMax-H3",
++          "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
++          "directory": "MiniMax-H3-Comfy",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-fasth3"],
++          "files": [
++            {"path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "size_bytes": 20970379616}
++          ]
++        },
++        {
++          "id": "studio-swap",
++          "name": "Library: Swap the character",
++          "repo": "akatz-ai/MiniMax-H3-Character-Swap-LoRA",
++          "revision": "d06323b7c8e70e97cdab48b78a1e05f786c8cba9",
++          "directory": "MiniMax-H3-Comfy/loras",
++          "license": "MiniMax H3 Community License (territory limits)",
++          "requires": ["studio-ref2va-int8", "studio-swap-turbo", "studio-sam"],
++          "files": [
++            {"path": "h3_character_swap_v1.5.safetensors", "size_bytes": 155110792}
++          ]
++        },
++        {
++          "id": "studio-stable-audio",
++          "name": "Stable Audio Open 1.0 (sound effects)",
++          "repo": "stabilityai/stable-audio-open-1.0",
++          "revision": "f21265c1e2710b3bd2386596943f0007f55f802e",
++          "directory": "Sound-Comfy/stable-audio-open-1.0",
++          "license": "Stability AI Community License (gated; accept on Hugging Face)",
++          "files": [
++            {"path": "model.safetensors", "size_bytes": 4853889016},
++            {"path": "text_encoder/model.safetensors", "size_bytes": 438525864},
++            {"path": "LICENSE.md", "size_bytes": 11852}
++          ]
++        },
++        {
++          "id": "studio-bigvgan",
++          "name": "BigVGAN v2 (Foley vocoder)",
++          "repo": "nvidia/bigvgan_v2_44khz_128band_512x",
++          "revision": "95a9d1dcb12906c03edd938d77b9333d6ded7dfb",
++          "directory": "Sound-Comfy/mmaudio/nvidia/bigvgan_v2_44khz_128band_512x",
++          "license": "MIT",
++          "files": [
++            {"path": "bigvgan_generator.pt", "size_bytes": 489041291},
++            {"path": "config.json", "size_bytes": 1403}
++          ]
++        },
++        {
++          "id": "studio-mmaudio",
++          "name": "MMAudio (Foley)",
++          "repo": "Kijai/MMAudio_safetensors",
++          "revision": "5984623e6b436818c6ff287ef6eec93e3e05aa3f",
++          "directory": "Sound-Comfy/mmaudio",
++          "license": "MMAudio weights: CC-BY-NC 4.0",
++          "requires": ["studio-bigvgan"],
++          "files": [
++            {"path": "mmaudio_large_44k_v2_fp16.safetensors", "size_bytes": 2061198424},
++            {"path": "mmaudio_vae_44k_fp16.safetensors", "size_bytes": 610966060},
++            {"path": "mmaudio_synchformer_fp16.safetensors", "size_bytes": 474981098},
++            {"path": "apple_DFN5B-CLIP-ViT-H-14-384_fp16.safetensors", "size_bytes": 1973509450}
++          ]
 +        }
 +      ]
      }
@@ -320,10 +530,10 @@ index 0000000..ef02689
 +"""Imagination Studio backend: the Strix Halo container deployment."""
 diff --git a/ai_toolbox_cockpit/backends/studio/model_manager.py b/ai_toolbox_cockpit/backends/studio/model_manager.py
 new file mode 100644
-index 0000000..87d58fa
+index 0000000..ae86ea0
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/model_manager.py
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,213 @@
 +"""The Studio's model trees: pinned, exact, and downloadable on the host.
 +
 +The records follow docs/rocm-setup-recipe.md (the tested ROCm install) and the
@@ -397,6 +607,7 @@ index 0000000..87d58fa
 +    directory: str
 +    license: str
 +    files: tuple[StudioModelFile, ...]
++    requires: tuple[str, ...] = ()
 +
 +    def __post_init__(self):
 +        if not _ID.fullmatch(self.id):
@@ -412,6 +623,8 @@ index 0000000..87d58fa
 +            raise ValueError('Every model record names its licence.')
 +        if not self.files or len({item.path for item in self.files}) != len(self.files):
 +            raise ValueError('Model trees need unique, explicit files.')
++        if not all(isinstance(model_id, str) and _ID.fullmatch(model_id) for model_id in self.requires):
++            raise ValueError('Model prerequisites must be Studio bundle IDs.')
 +
 +    @classmethod
 +    def from_entry(cls, entry: dict) -> 'StudioModel':
@@ -423,6 +636,7 @@ index 0000000..87d58fa
 +            entry['directory'],
 +            entry['license'],
 +            tuple(StudioModelFile(**item) for item in entry['files']),
++            tuple(entry.get('requires', ())),
 +        )
 +
 +    def tree_root(self, models_dir: Path) -> Path:
@@ -492,11 +706,26 @@ index 0000000..87d58fa
 +    return tuple(StudioModel.from_entry(entry) for entry in load_model_catalog().backends['studio'].entries)
 +
 +
-+def get_model(model_id: str) -> StudioModel:
-+    for model in load_models():
-+        if model.id == model_id:
-+            return model
-+    raise ValueError('Select an Imagination Studio model.')
++def bundle_models(model: StudioModel, models: dict[str, StudioModel]) -> list[StudioModel]:
++    """Dependencies first, once each, so one download completes the selected bundle."""
++    resolved: dict[str, StudioModel] = {}
++    visiting: set[str] = set()
++
++    def visit(item: StudioModel) -> None:
++        if item.id in visiting:
++            raise ValueError(f'Cyclic Studio bundle prerequisite: {item.id}')
++        if item.id in resolved:
++            return
++        visiting.add(item.id)
++        for dependency in item.requires:
++            if dependency not in models:
++                raise ValueError(f'Unknown Studio bundle prerequisite: {dependency}')
++            visit(models[dependency])
++        visiting.remove(item.id)
++        resolved[item.id] = item
++
++    visit(model)
++    return list(resolved.values())
 +
 +
 +def get_data_root() -> Path:
@@ -520,10 +749,10 @@ index 0000000..87d58fa
 +        raise ValueError('Could not save the models directory.')
 diff --git a/ai_toolbox_cockpit/backends/studio/models.py b/ai_toolbox_cockpit/backends/studio/models.py
 new file mode 100644
-index 0000000..10401a6
+index 0000000..96c2e70
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/models.py
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,190 @@
 +"""The Studio's model trees: pinned inventory and host-side download / repair.
 +
 +A first-class model panel, not an informational list: it downloads the pinned
@@ -550,7 +779,7 @@ index 0000000..10401a6
 +from ai_toolbox_cockpit.storage import disk_space_for_path, disk_space_text, download_space_note
 +from ai_toolbox_cockpit.widgets import ConfirmModal, SearchableSelect
 +
-+from .model_manager import (download_commands, get_data_root, get_model, get_models_dir,
++from .model_manager import (bundle_models, download_commands, get_data_root, get_models_dir,
 +                            incomplete_files, load_models, local_status, save_models_dir)
 +
 +
@@ -586,8 +815,8 @@ index 0000000..10401a6
 +                yield Static(
 +                    "Downloads run on the host with Cockpit's own hf, into the models folder the Studio "
 +                    "container bind-mounts at /data/models. Leave Models directory blank to use the default. "
-+                    "Restart Studio after changing this path; existing models are not moved. Read each licence before "
-+                    "downloading: Qwen-Image is non-commercial; FastH3, Music 3 and Drama 3 carry their own.",
++                    "Downloads include missing prerequisites. Restart Studio after downloads or path changes. "
++                    "Read the licences shown before confirming; some bundles require Hugging Face access.",
 +                    classes="panel-copy",
 +                )
 +
@@ -606,16 +835,19 @@ index 0000000..10401a6
 +
 +    def refresh_inventory(self) -> None:
 +        models_dir = get_models_dir()
++        models = {model.id: model for model in load_models()}
 +        table = self.query_one("#studio-model-inventory", DataTable)
 +        table.clear()
-+        for model in load_models():
++        for model in models.values():
 +            status = local_status(model, models_dir)
++            dependencies = bundle_models(model, models)
++            missing = sum(len(incomplete_files(tree, models_dir)) for tree in dependencies)
 +            table.add_row(
 +                model.name,
 +                f"{model.repo} @ {model.revision[:7]}",
-+                str(len(model.files)),
-+                str(len(status["missing"]) + len(status["mismatched"])),
-+                status["state"],
++                str(sum(len(tree.files) for tree in dependencies)),
++                str(missing),
++                "needs prerequisites" if missing and status["state"] == "installed" else status["state"],
 +                model.license,
 +                key=model.id,
 +            )
@@ -633,7 +865,7 @@ index 0000000..10401a6
 +        model_id = self.query_one("#studio-model", SearchableSelect).value
 +        if not model_id:
 +            raise ValueError("Select a model.")
-+        return get_model(model_id)
++        return model_id
 +
 +    @on(SearchableSelect.Changed, "#studio-model")
 +    def model_changed(self, event) -> None:
@@ -658,29 +890,32 @@ index 0000000..10401a6
 +    @on(Button.Pressed, "#studio-model-download")
 +    def download(self) -> None:
 +        try:
-+            model = self._selected()
++            models = {model.id: model for model in load_models()}
++            model = models[self._selected()]
 +            value = self.query_one("#studio-model-directory", Input).value
 +            models_dir = get_models_dir(override=value)
-+            commands = download_commands(model, models_dir)
++            trees = bundle_models(model, models)
++            commands = [command for tree in trees for command in download_commands(tree, models_dir)]
 +            if not commands:
 +                self.notify(f"{model.name} is already complete.", severity="information")
 +                return
-+            missing = incomplete_files(model, models_dir)
++            missing = [item for tree in trees for item in incomplete_files(tree, models_dir)]
 +            space = disk_space_for_path(models_dir)
 +            note = download_space_note(sum(item.size_bytes for item in missing), space.free if space else None)
 +            preview = "\n".join(shlex.join(command) for command in commands)
++            licenses = "\n".join(f"{tree.name}: {tree.license}" for tree in trees if incomplete_files(tree, models_dir))
 +            self.app.push_screen(
 +                ConfirmModal(
-+                    f"Download / repair {model.name}?\n\n{note}\n\n{preview}",
++                    f"Download / repair {model.name}?\n\n{note}\n\n{licenses}\n\n{preview}",
 +                    yes_text="Download",
 +                    copy_text=preview,
 +                ),
-+                lambda confirmed: self._confirmed(confirmed, value, commands),
++                lambda confirmed: self._confirmed(confirmed, value, models_dir, trees, commands),
 +            )
-+        except (OSError, ValueError) as error:
++        except (KeyError, OSError, ValueError) as error:
 +            self.notify(str(error), severity="error")
 +
-+    def _confirmed(self, confirmed: bool, value: str, commands: list[list[str]]) -> None:
++    def _confirmed(self, confirmed, value, models_dir, trees, commands) -> None:
 +        if not confirmed:
 +            return
 +        try:
@@ -699,8 +934,13 @@ index 0000000..10401a6
 +                failed = True
 +                pause_after_failure(str(error))
 +        self._refresh_all()
++        incomplete = any(incomplete_files(tree, models_dir) for tree in trees)
++        if not failed and incomplete:
++            self.notify("Some pinned files are still incomplete. Check the inventory and use Download / Repair again.",
++                        severity="warning")
++            return
 +        self.notify(
-+            "Model download interrupted or failed; inspect its output." if failed else "Model download complete.",
++            "Model download interrupted or failed; inspect its output." if failed else "Model download complete. Restart Studio to refresh model discovery.",
 +            severity="warning" if failed else "information",
 +        )
 diff --git a/ai_toolbox_cockpit/backends/studio/runner.py b/ai_toolbox_cockpit/backends/studio/runner.py
@@ -1232,7 +1472,7 @@ index a49f10d..8da573d 100644
      # Native USB4 checkpoints are curated here, not in the generic toolbox table.
      curated = [entry for entry in shipped["vllm"]["models"]
 diff --git a/tests/test_app.py b/tests/test_app.py
-index 4bb1a84..024d720 100644
+index 4bb1a84..f74b9fc 100644
 --- a/tests/test_app.py
 +++ b/tests/test_app.py
 @@ -159,7 +159,7 @@ class AppMountTests(IsolatedAsyncioTestCase):
@@ -1262,9 +1502,9 @@ index 4bb1a84..024d720 100644
 +                async with app.run_test(size=(180, 45)) as pilot:
 +                    panel = app.query_one("#model-panel-studio")
 +                    await pilot.pause()
-+                    # The four pinned trees are listed, all missing in the empty models dir.
++                    # The pinned trees are listed, all missing in the empty models dir.
 +                    table = app.query_one("#studio-model-inventory", DataTable)
-+                    self.assertEqual(table.row_count, 4)
++                    self.assertEqual(table.row_count, len(panel.catalog.entries))
 +                    panel.query_one("#studio-model", SearchableSelect).value = "studio-qwen-image-2-1-turbo"
 +                    panel.query_one("#studio-model-directory", Input).value = str(models_dir)
 +                    await pilot.pause()
@@ -1285,10 +1525,10 @@ index 4bb1a84..024d720 100644
              models_dir = Path(temporary)
 diff --git a/tests/test_studio_commands.py b/tests/test_studio_commands.py
 new file mode 100644
-index 0000000..88e1a28
+index 0000000..a98ab52
 --- /dev/null
 +++ b/tests/test_studio_commands.py
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,318 @@
 +"""Command-policy tests for the Imagination Studio backend.
 +
 +The container commands are asserted exactly — flags, mounts, ports, the
@@ -1305,6 +1545,7 @@ index 0000000..88e1a28
 +from ai_toolbox_cockpit.backends.studio.model_manager import (
 +    StudioModel,
 +    StudioModelFile,
++    bundle_models,
 +    download_commands,
 +    incomplete_files,
 +    local_status,
@@ -1578,10 +1819,16 @@ index 0000000..88e1a28
 +    assert section.kind == "studio_model"
 +    assert section.storage["config_key"] == "data_root"
 +    ids = {entry["id"] for entry in section.entries}
-+    assert ids == {"studio-qwen-image-2-1-turbo", "studio-fasth3", "studio-minimax-music3", "studio-drama-3"}
-+    # Every record parses under the backend's own validation.
-+    for entry in section.entries:
-+        StudioModel.from_entry(entry)
++    assert ids >= {
++        "studio-qwen-image-2-1-turbo", "studio-fasth3", "studio-minimax-music3", "studio-drama-3",
++        "studio-ref2va", "studio-flux3", "studio-moss", "studio-upscale", "studio-swap", "studio-stable-audio", "studio-mmaudio",
++    }
++    models = {entry["id"]: StudioModel.from_entry(entry) for entry in section.entries}
++    for model in models.values():
++        assert bundle_models(model, models)[-1] == model
++    assert [tree.id for tree in bundle_models(models["studio-swap"], models)] == [
++        "studio-fasth3", "studio-ref2va-int8", "studio-swap-turbo", "studio-sam", "studio-swap",
++    ]
 +
 +
 +def test_shipped_records_use_measured_sizes_and_pinned_revisions():
