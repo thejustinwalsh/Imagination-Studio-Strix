@@ -17,8 +17,9 @@ which adds the pinned ffmpeg (BtbN 9.1, `container/ffmpeg-pin.env`, SHA256-verif
 at build time, libx264/libx265 gated exactly) the Studio's concat/Finish/HDR/line-art
 paths need. Run 49173249468 (from `31f9355`) adds Blender and automatic
 Graphics setup. Run 49179956146 (from `044c148`) adds persistent agent CLIs
-and opt-in Agent access on a DNS hostname. The current image is
-`ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:da9a7fe2…` (full reference,
+and opt-in Agent access on a DNS hostname. Run 49339378200 (from `60e7e74`) adds the
+optional workflow nodes, model aliases and Motion Previs bootstrap. The current image is
+`ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f9deed6f…` (full reference,
 tag and run link in `docs/strix-halo-container.md` "Recorded image"); the package is
 public (anonymous pulls verified against the registry), and the run's verify job
 pulled the digest back and re-ran the smoke check on the published artifact. The
