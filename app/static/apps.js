@@ -47,9 +47,11 @@ const APPS = () => [
 
   { id: "cast", cat: "people", title: "Consistent characters", one: "A sheet per character and place, the same in every shot", art: "engine-cast", sign: "cast", run: () => go("Cast & Places") },
   { id: "train", cat: "people", title: "Train a character", one: "A LoRA of your own from your clips and stills", art: "act-image-looks", sign: "train",
-    off: () => typeof trainPanel === "function" ? "" : "Training is not in this build", run: () => { LK.train = true; go("Looks"); } },
+    off: () => S && S.strix_container ? "LoRA training has no qualified ROCm setup in this image."
+      : typeof trainPanel === "function" ? "" : "Training is not in this build", run: () => { LK.train = true; go("Looks"); } },
   { id: "refs", cat: "people", title: "Reference to video", one: "Keep a face, an outfit, a motion or a voice in a new scene", art: "act-video-refs", sign: "video",
-    off: () => S && S.ref2va ? "" : "Needs MiniMax H3 Ref2VA on this machine", run: apCreate({ goes: "video", start: "refs" }, 1) },
+    off: () => S && S.ref2va ? "" : S && S.strix_container ? "Download MiniMax H3 Ref2VA in Cockpit → Models"
+      : "Needs MiniMax H3 Ref2VA on this machine", run: apCreate({ goes: "video", start: "refs" }, 1) },
   { id: "swap", cat: "people", title: "Character Swap · Openjutsu", one: "Comfy's Openjutsu, fully local: one picture recasts a clip, performance and sound kept", art: "look-character-swap", sign: "cast", words: "genjutsu recast face swap",
     off: apSwapReady, run: () => apPick("video", "Character Swap", path => actOpen("swap", path)) },
   { id: "speech", cat: "people", title: "Talking faces", one: "Natural face muscles and clear speech for a person on camera", art: "look-natural-face-speech", sign: "cast", lora: "natural-face-speech" },
@@ -142,6 +144,7 @@ function apPicker() { const p = AP.pick; if (!p) return null;
 function viewApps() {
   if (typeof LORAS !== "undefined" && !LORAS.length && !AP.loras) { AP.loras = true; loadLoras().then(() => render()).catch(() => {}); }
   const all = APPS(), words = AP.q.trim().toLowerCase();
+  const strix = S && S.strix_container;
   const cats = [{ id: "all", name: "All" }, ...AP_CATS];
   const search = el("input", { type: "search", class: "looksearch", placeholder: "Search apps: swap, orbit, captions…", value: AP.q, "aria-label": "Search apps",
     oninput: e => { AP.q = e.target.value; const at = e.target.selectionStart; render(); const again = document.querySelector(".apps input[type=search]"); if (again) { again.focus(); again.setSelectionRange(at, at); } } });
@@ -151,10 +154,13 @@ function viewApps() {
   const marks = el("div", { class: "ap-built" }, el("span", { class: "eyebrow" }, "Runs on"), ["comfy", "tensorfold", "minimax", "qwen", "flux", "fish", "yue"].map(id => mark(id)));
   const usable = all.filter(a => !apState(a).off).length;
   const head = pageHead("Imagination Studio", "Apps", "Every tool of a hosted AI studio, and more, on your own machine. Each app opens the Studio's own form with the model and settings chosen.",
-    el("div", { class: "ap-count" }, [[all.length, "apps"], [usable, "ready here"], [0, "credits to spend"]].map(([n, what], i) => [i ? el("i") : null, el("span", { class: "ap-n" }, el("b", {}, String(n)), " ", el("span", {}, what))])));
+    el("div", { class: "ap-count" }, (strix ? [[all.length, "apps"]] : [[all.length, "apps"], [usable, "ready here"], [0, "credits to spend"]]).map(([n, what], i) => [i ? el("i") : null, el("span", { class: "ap-n" }, el("b", {}, String(n)), " ", el("span", {}, what))])));
   const sections = AP_CATS.filter(c => AP.cat === "all" || AP.cat === c.id).map(c => { const list = all.filter(a => a.cat === c.id && apHit(a, words)); if (!list.length) return null;
     return el("section", { class: "ap-sec", "data-cat": c.id }, el("div", { class: "sectionhead" }, el("h2", {}, c.name), el("span", { class: "note" }, c.line)), el("div", { class: "cards apps-grid" }, list.map(apCard))); }).filter(Boolean);
-  return el("div", { class: "apps" }, head, marks, bar, apPicker(),
+  const setup = strix ? el("div", { class: "note" }, "Get model bundles in Cockpit → Models → Imagination Studio. ",
+    el("a", { href: "https://github.com/thejustinwalsh/Imagination-Studio-Strix/blob/main/docs/strix-halo-container.md#feature-setup-checklist",
+      target: "_blank", rel: "noopener noreferrer" }, "Strix tool setup and disk space")) : null;
+  return el("div", { class: "apps" }, head, marks, setup, bar, apPicker(),
     sections.length ? sections : el("div", { class: "note", style: "margin-top:24px" }, "No app matches “" + AP.q + "”.")); }
 
 // ⌘K: every app by name

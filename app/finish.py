@@ -44,11 +44,10 @@ import take_names  # where a take's files are, in either layout, beside this fil
 KINDS = ("finish",)
 TSRCT_VERSION = "0.4.0"        # the release Tesseract's own skills pin (fxSchemaVersion 77)
 CONVERTER_VERSION = "0.3.0"    # Tesseract Converter built on the same FX schema
+STRIX = os.environ.get("STUDIO_STRIX_CONTAINER") == "1"
 # natively on Windows: scripts\setup-windows-finish.ps1 (the windows-x86_64 release; on Windows on Arm it runs through
 # Windows' own x64 emulation)
 SETUP = ("powershell -ExecutionPolicy Bypass -File scripts\\setup-windows-finish.ps1" if sys.platform == "win32"
-         else "podman exec imagination-studio-strix bash /opt/studio/scripts/setup-finish.sh"
-         if os.environ.get("STUDIO_STRIX_CONTAINER") == "1"
          else "bash scripts/setup-finish.sh")
 # the song's level under the cut and how far it dips under the dialogue, in dB, for each mix
 MIXES = {"dialogue": (-18.0, 12.0), "balanced": (-10.0, 12.0), "music": (-5.0, 6.0)}
@@ -193,7 +192,8 @@ def ready(fresh: bool = False, local_only: bool = False) -> dict:
     if last and not fresh and time.monotonic() - last[0] < PROBE_TTL:
         return last[1]
     out = {"ok": False, "where": "here", "version": None, "why": "", "path": None, "machine": None, "pinned": TSRCT_VERSION,
-           "setup": SETUP, "converter": {"ok": False, "version": None, "path": None}, "ffmpeg": None, "here": runs_here(),
+            "setup": None if STRIX else SETUP, "strix_container": STRIX,
+            "converter": {"ok": False, "version": None, "path": None}, "ffmpeg": None, "here": runs_here(),
            "linux": sys.platform.startswith("linux")}
     if runs_here():
         path, version = first_working(tsrct_places())
@@ -214,7 +214,9 @@ def ready(fresh: bool = False, local_only: bool = False) -> dict:
             out["why"] = (found["error"] + f". Tesseract is to run on {host}: check that `ssh {host} true` works from this "
                           "computer without a password, then look again.")
         elif not found.get("tsrct"):
-            out["why"] = f"Tesseract is not installed on {found.get('name') or host}: run `{SETUP}` there."
+            out["why"] = f"Tesseract is not installed on {found.get('name') or host}."
+            if not STRIX:
+                out["why"] += f" Run `{SETUP}` there."
         elif not found.get("os", "").startswith("Darwin") and "x86_64" not in found.get("os", ""):
             out["why"] = f"{found.get('name') or host} cannot run Tesseract ({found.get('os')}): set a Mac as the remote computer."
         elif found.get("os", "").startswith("Linux") and not found.get("ffmpeg"):
@@ -226,11 +228,14 @@ def ready(fresh: bool = False, local_only: bool = False) -> dict:
         if not conv and found.get("conv"):
             out["converter"] = {"ok": True, "version": found.get("convversion") or None, "path": found["conv"], "where": "ssh:" + host}
     if not out["ok"] and not out["why"]:
-        out["why"] = (f"Tesseract is not installed: run `{SETUP}`." if runs_here() else
+        out["why"] = ("Finish needs Mirage Tesseract, which is not included in the Strix image." if STRIX else
+                      f"Tesseract is not installed: run `{SETUP}`." if runs_here() else
                       "Tesseract does not run on this computer (Linux on ARM). Install it on your Mac "
                       f"(`{SETUP}` there) and set the Mac as the remote computer in Settings > Connections (Brains & tools).")
     if out["ok"] and out["version"] != TSRCT_VERSION:
-        out["note"] = f"Tesseract {out['version']} is installed; the Studio is made for {TSRCT_VERSION}: `{SETUP}` installs it beside."
+        out["note"] = f"Tesseract {out['version']} is installed; the Studio is made for {TSRCT_VERSION}."
+        if not STRIX:
+            out["note"] += f" `{SETUP}` installs it beside."
     with seen_lock:
         seen[key] = (time.monotonic(), out)
     return out
@@ -954,6 +959,8 @@ def converter_where(state: dict) -> tuple[str, str]:
 
     conv = state.get("converter") or {}
     if not conv.get("ok"):
+        if STRIX:
+            raise bad("Tesseract Converter is not installed. Use the timeline ZIP for Resolve.")
         raise bad(f"Tesseract Converter is not installed: run `{SETUP}`" + (" on the Mac" if not runs_here() else "")
                   + ". Resolve needs nothing more: use FCPXML or the zip.")
     where = conv.get("where", "here")

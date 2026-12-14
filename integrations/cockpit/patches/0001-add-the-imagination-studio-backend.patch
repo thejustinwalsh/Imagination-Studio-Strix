@@ -1,4 +1,4 @@
-From 462809205749a8efd78517d66142064028ad0834 Mon Sep 17 00:00:00 2001
+From b562e6e61b332307229d4af9d89a1204b6a24fc9 Mon Sep 17 00:00:00 2001
 From: Justin Walsh <72912+thejustinwalsh@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 13:00:35 -0500
 Subject: [PATCH] Add the Imagination Studio backend (experimental)
@@ -39,14 +39,14 @@ supported one until the container is validated on Strix Halo.
  ai_toolbox_cockpit/backends/registry.py       |   3 +
  .../backends/studio/__init__.py               |   1 +
  .../backends/studio/model_manager.py          | 213 ++++++++++
- ai_toolbox_cockpit/backends/studio/models.py  | 190 +++++++++
+ ai_toolbox_cockpit/backends/studio/models.py  | 200 +++++++++
  ai_toolbox_cockpit/backends/studio/runner.py  | 189 +++++++++
  ai_toolbox_cockpit/backends/studio/server.py  | 279 +++++++++++++
  ai_toolbox_cockpit/catalog/schema.py          |  10 +-
  scripts/import_source_catalogs.py             |   2 +-
  tests/test_app.py                             |  34 +-
  tests/test_studio_commands.py                 | 318 ++++++++++++++
- 12 files changed, 1644 insertions(+), 5 deletions(-)
+ 12 files changed, 1654 insertions(+), 5 deletions(-)
  create mode 100644 ai_toolbox_cockpit/backends/studio/__init__.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/model_manager.py
  create mode 100644 ai_toolbox_cockpit/backends/studio/models.py
@@ -749,10 +749,10 @@ index 0000000..ae86ea0
 +        raise ValueError('Could not save the models directory.')
 diff --git a/ai_toolbox_cockpit/backends/studio/models.py b/ai_toolbox_cockpit/backends/studio/models.py
 new file mode 100644
-index 0000000..96c2e70
+index 0000000..7488ad2
 --- /dev/null
 +++ b/ai_toolbox_cockpit/backends/studio/models.py
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,200 @@
 +"""The Studio's model trees: pinned inventory and host-side download / repair.
 +
 +A first-class model panel, not an informational list: it downloads the pinned
@@ -776,7 +776,7 @@ index 0000000..96c2e70
 +from ai_toolbox_cockpit.huggingface import huggingface_environment
 +from ai_toolbox_cockpit.runtime.terminal import pause_after_failure
 +from ai_toolbox_cockpit.settings import get_backend_settings, save_backend_settings
-+from ai_toolbox_cockpit.storage import disk_space_for_path, disk_space_text, download_space_note
++from ai_toolbox_cockpit.storage import disk_space_for_path, disk_space_text, download_space_note, format_bytes
 +from ai_toolbox_cockpit.widgets import ConfirmModal, SearchableSelect
 +
 +from .model_manager import (bundle_models, download_commands, get_data_root, get_models_dir,
@@ -836,22 +836,32 @@ index 0000000..96c2e70
 +    def refresh_inventory(self) -> None:
 +        models_dir = get_models_dir()
 +        models = {model.id: model for model in load_models()}
++        catalog_files = {model.tree_root(models_dir) / item.path: item.size_bytes
++                         for model in models.values() for item in model.files}
++        missing_files = {model.tree_root(models_dir) / item.path: item.size_bytes
++                         for model in models.values() for item in incomplete_files(model, models_dir)}
 +        table = self.query_one("#studio-model-inventory", DataTable)
 +        table.clear()
 +        for model in models.values():
 +            status = local_status(model, models_dir)
 +            dependencies = bundle_models(model, models)
-+            missing = sum(len(incomplete_files(tree, models_dir)) for tree in dependencies)
++            remaining = sum(missing_files.get(tree.tree_root(models_dir) / item.path, 0)
++                            for tree in dependencies for item in tree.files)
 +            table.add_row(
 +                model.name,
 +                f"{model.repo} @ {model.revision[:7]}",
 +                str(sum(len(tree.files) for tree in dependencies)),
-+                str(missing),
-+                "needs prerequisites" if missing and status["state"] == "installed" else status["state"],
++                format_bytes(remaining),
++                "needs prerequisites" if remaining and status["state"] == "installed" else status["state"],
 +                model.license,
 +                key=model.id,
 +            )
-+        self.query_one("#studio-model-space", Static).update(f"{models_dir}\n{disk_space_text(models_dir)}")
++        self.query_one("#studio-model-space", Static).update(
++            f"{models_dir}\n{disk_space_text(models_dir)}\n"
++            f"All catalog models: {format_bytes(sum(catalog_files.values()))}; "
++            f"remaining: {format_bytes(sum(missing_files.values()))}. "
++            "Image, caches and projects are separate."
++        )
 +        directory = self.query_one("#studio-model-directory", Input)
 +        directory.placeholder = str(get_data_root() / "models")
 +        directory.value = get_backend_settings("studio").get("models_dir", "")

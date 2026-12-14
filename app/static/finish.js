@@ -18,7 +18,8 @@ function finReadyNote() { const s = FIN.state;
     el("button", { class: "small", onclick: async () => { await finLoad(true); render(); } }, "Look again"));
   const where = s.where && s.where.startsWith("ssh:") ? "Runs on " + (s.machine || s.where.slice(4)) + " over ssh: the clips are copied there and the finished cut comes back." : "Runs on this computer.";
   return el("div", { class: "note" }, "Tesseract " + (s.version || "") + ". " + where + (s.note ? " " + s.note : "")
-    + (s.converter && s.converter.ok ? "" : " Premiere and After Effects need Tesseract Converter: " + (s.setup || "bash scripts/setup-finish.sh") + ".")
+    + (s.converter && s.converter.ok ? "" : " Premiere and After Effects need Tesseract Converter."
+      + (s.strix_container ? "" : " Run " + (s.setup || "bash scripts/setup-finish.sh") + "."))
     + " Tesseract keeps usage counts by default (no file names, paths or contents); `tsrct telemetry disable` turns them off. The Studio never changes that setting.");
 }
 const finSegCtl = (key, options, label) => el("div", { class: "seg-ctl", role: "radiogroup", "aria-label": label },
@@ -61,6 +62,8 @@ function finishPanel(target) { if (!FIN.state) { finLoad().then(() => render());
       !isProject ? el("button", { class: "small", onclick: () => { FIN.open = null; render(); } }, "Close") : null),
     el("div", { class: "note", style: "margin-top:0" }, "Renders " + (isProject ? "this timeline" : clips.length + " picked clips") + " as one finished film: each cut as it is set, the clips' own sound kept at full level, narration laid from the first shot, the music under it all and lowered wherever someone speaks. A title opens it as a scene of its own. You get the MP4, its editable Tesseract project, and the same cut for DaVinci Resolve, Premiere Pro and After Effects."),
     finReadyNote(),
+    FIN.state && FIN.state.strix_container && !FIN.state.ok && isProject && clips.length
+      ? el("a", { class: "fit tag2 t", href: timelineZip(target.id) }, "Send to Resolve · with media") : null,
     field("Mix", choice(o, "mix", FIN_MIXES, redraw, true)),
     el("div", { class: "row" }, field("Size", finSegCtl("size", [["720p", "720p"], ["1080p", "1080p"], ["4k", "4K"]], "Size")),
       field("Frames per second", finSegCtl("fps", [["24", "24"], ["25", "25"], ["30", "30"], ["60", "60"]], "Frames per second"))),

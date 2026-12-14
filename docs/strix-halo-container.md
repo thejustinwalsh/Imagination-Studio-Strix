@@ -104,6 +104,11 @@ Studio is an explicit command: `imagination-studio`
 
 ### Feature setup checklist
 
+Open **Studio → Apps → All** for the searchable tool directory, or use
+`Ctrl+K` / `⌘K` to jump to a tool by name. **Looks** lists the separate LoRA
+library. Use **Cockpit → Models → Imagination Studio** for the pinned model
+bundles, their license terms, and the space still needed at the download path.
+
 The image includes Node, headless Chromium and Blender. Start Studio in
 Cockpit as usual. On first start the container installs the pinned
 HyperFrames and GSAP packages into `<Data root>/prefix/graphics`, then
@@ -132,21 +137,37 @@ accept the repository’s terms and sign in through Cockpit first.
 | Library actions | **Turnaround sheet**, **Upscale video**, **Remove a person**, **Swap the character**, or **SAM 3.1 (Find a person)**. The image carries the pinned custom nodes; the bundles include their required weights and adapters. HDR finish uses the included ffmpeg. |
 | Music and voice | **MiniMax Music 3** and **Drama 3**. Music uses ComfyUI; Drama 3 uses the PyTorch ROCm route. |
 | Sound effects and Foley | **Stable Audio Open 1.0** (accept the gate) and **MMAudio (Foley)** (includes BigVGAN). |
-| Graphics, captions and Motion Previs | Graphics and Motion Previs set up on first start; no manual script. Motion Previs downloads its checksum-verified pose and depth models. Captions may fetch a Whisper model when first transcribing. |
-| Finish | Optional, separately licensed `tsrct` and its converter. Review Mirage’s terms and run the command below if you use Finish. |
+| Graphics, captions and Motion Previs | **Edit → Graphics** and **Previs → Motion Previs**. Both set up on first start. Motion Previs downloads its checksum-verified pose and depth models; captions may fetch a Whisper model when first transcribing. |
+| Finish and export | **Editor → Send to Resolve · with media** exports a timeline ZIP without extra tools. **Finish** uses Mirage Tesseract (`tsrct`) for the final MP4 and mix, and the MIT-licensed `tsrct-conv` for Premiere Pro and After Effects. Mirage’s [terms](https://github.com/mirage-hq/tesseract/blob/main/TERMS.md) prohibit redistribution of the renderer. The Strix image does not supply either tool; skip those Finish routes if you cannot install the tools separately. |
 | Agent chat | Sign in with the provider in the Agent tab; CLI setup is automatic. The optional CLI update command is below. |
 | H3-Image, Stable Audio 3 Small SFX, YuE2, local Bolt, LoRA training | Not enabled by this Strix build. H3-Image needs a newer ComfyUI pin; the other routes need a compatible setup or separate qualification. |
 | Blender and Blockout | Blender is included headlessly; the Blender Agent connection is separate and Cycles HIP still needs hardware validation. Studio imports Blockout shot exports; its desktop editor is separate. |
 
-The only optional installer to run for the listed Strix features is Finish:
+No manual installer is needed for the built-in Strix tools. For a failed
+automatic setup, check `<Data root>/prefix/{graphics,motion,agent}-bootstrap.log`.
+
+#### Disk space
+
+| Cockpit catalog files | Disk space (decimal GB) |
+|---|---:|
+| Qwen Turbo alone | 24.3 GB |
+| FastH3 alone | 74.6 GB |
+| Qwen Turbo + FastH3 | 98.9 GB |
+| Original four bundles (add Music 3 and Drama 3) | 132.2 GB |
+| Original four + Ref2VA and its Turbo adapter | 174.4 GB |
+| All 21 entries, shared files counted once | **367.0 GB (341.8 GiB)** |
+
+Reserve **500 GB free** as a starting budget for all catalog models, image
+updates, runtime caches and some project media. The catalog total excludes
+the Podman image store, scratch space, Whisper and Motion Previs caches,
+separate Looks downloads and project media. Large projects may need more.
+If Podman’s rootless image store is on another filesystem, budget space there
+separately. Check both destinations on the host:
 
 ```bash
-podman exec imagination-studio-strix bash /opt/studio/scripts/setup-finish.sh
+df -h /data
+df -h "$(podman info --format '{{.Store.GraphRoot}}')"
 ```
-
-This installs into the mounted runtime prefix. Do not run native `oneshot-setup.sh`,
-`oneshot-setup-spark.sh`, or CUDA engine installers in this container. For a
-failed automatic setup, check `<Data root>/prefix/{graphics,motion,agent}-bootstrap.log`.
 
 ### Claude Code and Codex in the Agent tab
 
