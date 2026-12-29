@@ -59,6 +59,9 @@ to a separate cockpit checkout. It never touches an installed Cockpit.
   all downloads so the container activates the files. The
   [feature setup checklist](../../docs/strix-halo-container.md#feature-setup-checklist)
   maps each feature to its bundle and lists the remaining optional setup.
+  [Audio-driven takes](../../docs/strix-halo-container.md#audio-driven-takes)
+  use the Studio image's existing FastH3 bundle and local queue. Update the
+  image digest in Cockpit to pick up the feature.
 - **Catalog**: one toolbox record on the `strix-halo` platform
   (`strix-halo-studio-container`, runtime profile `amd-rocm-keep-groups`,
   experimental maturity) and a `studio` section in `models.json`. The

@@ -23,7 +23,9 @@
 # TEXT_ENCODER names another MiniMax H3 text encoder file in ComfyUI's text_encoders folder; unset or regular is MiniMax's own.
 # The clip's sound is made from a lossless copy of the decoder's output: 256 kb/s, and limited to -1 dBFS when the
 # decoded peak is higher (the render says which). AUDIO_EQ=off keeps ComfyUI's own track.
-# DELIVERY_AUDIO_RATE=48000 delivers the sound as stereo AAC at that rate (ComfyUI's H3 decoder makes 32 kHz): a
+# PERFORMANCE_AUDIO is a Library cue for FastH3 image-to-video. Its audio is held during sampling and muxed
+# from the source file, or PERFORMANCE_MIX when an aligned full mix is supplied. The Studio queue rounds up to cover the cue.
+# DELIVERY_AUDIO_RATE=48000 delivers generated sound as stereo AAC at that rate (ComfyUI's H3 decoder makes 32 kHz): a
 # resampling for an editor's timeline, the picture copied unchanged, not added detail. Unset, the clip keeps 32 kHz.
 # Not on the Spark: MiniMax H3 Turbo (ENGINE=h3, QUALITY) and the 2x decoder (X2, TWOK, QHD).
 # A text or first-frame prompt with no spoken <d> line and no overall_soundscape: heading is given one
@@ -81,6 +83,8 @@ else
   else ARGS+=(--steps "${STEPS:-8}"); KIND="FastH3 ${STEPS:-8} passes"; fi
 fi
 [ -z "${FIRST_FRAME:-}" ] || ARGS+=(--first-frame "$FIRST_FRAME")
+[ -z "${PERFORMANCE_AUDIO:-}" ] || ARGS+=(--performance-audio "$PERFORMANCE_AUDIO")
+[ -z "${PERFORMANCE_MIX:-}" ] || ARGS+=(--performance-mix "$PERFORMANCE_MIX")
 [ -z "${LAST_FRAME:-}" ] || { [ -s "$LAST_FRAME" ] || { echo "no last frame at $LAST_FRAME" >&2; exit 2; }; ARGS+=(--last-frame "$LAST_FRAME"); }
 [ -z "${TEXT_ENCODER:-}" ] || ARGS+=(--text-encoder "$TEXT_ENCODER")
 [ -z "${CROP:-}" ] || ARGS+=(--crop "$CROP")
@@ -95,11 +99,11 @@ fi
 [ "$REF_COUNT" = 0 ] || [ "${REF_PLAIN:-0}" != 1 ] || ARGS+=(--ref-plain)
 # shellcheck disable=SC1091
 . "$HERE/../scripts/quiet-prompt.sh"
-ambient_prompt "$HERE/../app"
+[ -n "${PERFORMANCE_AUDIO:-}" ] || ambient_prompt "$HERE/../app"
 if [ -n "${PROMPT_FILE:-}" ]; then ARGS+=(--prompt-file "$PROMPT_FILE"); else ARGS+=(--prompt "$PROMPT"); fi
 START=$(date +%s)
 PREFIX="$PREFIX" "$PREFIX/venv/bin/python" "$HERE/spark_generate.py" "${ARGS[@]}"
-if [ -n "${DELIVERY_AUDIO_RATE:-}" ] && command -v ffprobe >/dev/null; then
+if [ -z "${PERFORMANCE_AUDIO:-}" ] && [ -n "${DELIVERY_AUDIO_RATE:-}" ] && command -v ffprobe >/dev/null; then
   [[ "$DELIVERY_AUDIO_RATE" =~ ^(44100|48000|96000)$ ]] || { echo "DELIVERY_AUDIO_RATE is 44100, 48000 or 96000" >&2; exit 2; }
   AUDIO_FORMAT="$(ffprobe -v error -select_streams a:0 -show_entries stream=sample_rate,channels -of csv=p=0 "$OUT")"
   if [ -n "$AUDIO_FORMAT" ] && [ "$AUDIO_FORMAT" != "$DELIVERY_AUDIO_RATE,2" ]; then

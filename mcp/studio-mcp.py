@@ -72,6 +72,15 @@ TOOLS = [
                                                                "from; the prompt must name them <Picture 1>, <Picture 2>... in this "
                                                                "order (\"<Picture 1> walks beside <Picture 2>\"); no first_frame then"},
                                  "seed": {"type": "integer"}, "title": {"type": "string"}}, ("prompt",))},
+    {"name": "queue_performance_clip", "description": "Render a moving FastH3 take on Strix Halo with a fixed audio cue driving the mouth timing. "
+                                                       "Describe actor movement, lighting and camera in prompt. The cue sets the duration.",
+     "inputSchema": text_schema({"prompt": {"type": "string"},
+                                 "first_frame": {"type": "string", "description": "A Library picture anchoring the opening frame"},
+                                 "audio": {"type": "string", "description": "A 2 to 15 second Library audio cue, preferably the lead vocal alone"},
+                                 "mix": {"type": "string", "description": "Optional Library full-mix cue trimmed to the same passage and length for playback"},
+                                 "preset": {"type": "string", "description": "A preset from studio_state"},
+                                 "quality": {"type": "string", "enum": ["fh4", "fh8", "fh20"]},
+                                 "seed": {"type": "integer"}, "title": {"type": "string"}}, ("prompt", "first_frame", "audio"))},
     {"name": "queue_voice", "description": "Queue a spoken line with Fish Audio Drama 3 (a voice take). Describe the voice and delivery in "
                                            "brackets before the words, e.g. \"[a tired older man, quiet] We should go.\". No voice cloning here: "
                                            "a take from a reference recording needs the consent box on the Voice tab.",
@@ -464,7 +473,7 @@ def run(name: str, args: dict):
     if name == "studio_state":
         state = call("GET", "/api/state")
         return {k: state.get(k) for k in ("presets", "qualities", "lengths", "image_models", "windows_stills", "capabilities", "platform", "platform_label", "turbo",
-                                          "engine", "version", "home")}
+                                          "engine", "version", "home", "performance_audio")}
     if name == "list_library":
         items = [i for i in call("GET", "/api/library") if not args.get("kind") or i.get("kind") == args["kind"]]
         return items[:int(args.get("limit") or 50)]
@@ -492,6 +501,14 @@ def run(name: str, args: dict):
             params["references"] = [str(r) for r in references]
             params.pop("quality", None)
         return job_summary(call("POST", "/api/jobs", {"kind": kind, "title": args.get("title") or "agent: clip", "params": params}))
+    if name == "queue_performance_clip":
+        if not call("GET", "/api/state").get("performance_audio"):
+            raise StudioError("This Studio container does not offer audio-driven performance")
+        params = {k: args[k] for k in ("prompt", "preset", "quality", "seed") if k in args}
+        params.update(image=args["first_frame"], performance_audio=args["audio"])
+        if "mix" in args:
+            params["performance_mix"] = args["mix"]
+        return job_summary(call("POST", "/api/jobs", {"kind": "video", "title": args.get("title") or "Audio-driven performance", "params": params}))
     if name == "queue_voice":
         body = {k: args[k] for k in ("text", "seed", "title") if args.get(k) not in (None, "")}
         return job_summary(call("POST", "/api/voice/takes", body))
@@ -771,7 +788,9 @@ def answer(message: dict):
         except Exception:  # noqa: BLE001  (the Studio not running yet, or an older one): every tool, as before
             state = {}
         if not isinstance(state, dict) or state.get("platform") != "windows":
-            return {"tools": TOOLS}
+            if isinstance(state, dict) and state.get("performance_audio"):
+                return {"tools": TOOLS}
+            return {"tools": [tool for tool in TOOLS if tool["name"] != "queue_performance_clip"]}
         allowed = {"studio_state", "memory_status", "release_memory", "list_library", "search_library", "cancel_job", "list_projects", "add_to_timeline",
                    "job_status", "wait_for_jobs", "list_jobs", "slate_films", "slate_film", "slate_new_film",
                    "slate_add_scene", "slate_add_shot", "suite_imports", "suite_attach", "upload_file"}

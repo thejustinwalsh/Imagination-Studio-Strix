@@ -296,6 +296,24 @@ Read each model's licence first (the recipe's *Model downloads* section lists
 them and their sizes). `extra_model_paths.yaml` is written at every start from
 the mounted models path, so a moved `STRIX_DATA` is picked up.
 
+### Audio-driven takes
+
+Use the Studio MCP tool `queue_performance_clip` with a Library `first_frame`,
+a `prompt` for the action and camera, and a 2–15 second Library `audio` cue.
+An isolated lead vocal is a good cue for a singing close-up. If you want the
+export to play the full mix, cut that mix to the same start and duration and
+pass it as `mix`. For API clients, send a `video` job to `/api/jobs` with
+`image`, `prompt`, `performance_audio` and optional `performance_mix` in
+`params`. The cue sets the duration. Choose a native GPU preset such as
+`small` or `p720` and a FastH3 quality such as `fh8`.
+
+The Studio queue runs this take on the local Strix GPU using its existing
+FastH3 models, ComfyUI and memory guard. The sampler holds the encoded vocal
+fixed while generating the picture. Studio trims the output to the cue and
+uses the supplied recording for playback. The completed take appears in the
+Library for cutting in the Editor. Check the mouth timing and face continuity
+on a short take before committing to longer renders.
+
 ### Build it yourself
 
 On the target host (rootless Podman), from a checkout:

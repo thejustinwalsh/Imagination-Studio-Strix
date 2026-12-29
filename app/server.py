@@ -1562,6 +1562,43 @@ def clip_frames(params: dict, env: dict | None = None) -> int:
         raise HTTPException(400, str(error))
 
 
+def performance_sound(value) -> tuple[Path, float]:
+    if not isinstance(value, str) or not value.strip():
+        raise HTTPException(400, "Choose a Studio Library audio path for the performance")
+    path = inside(value)
+    if not path.is_file() or path.suffix.lower() not in AUDIO_SUFFIXES:
+        raise HTTPException(400, "Choose a finished sound file in the Studio Library for the performance")
+    duration, has_audio = media_seconds(str(path))
+    if not has_audio or duration is None or not 2 <= duration <= 15:
+        raise HTTPException(400, "Choose a readable performance cue between 2 and 15 seconds")
+    return path, duration
+
+
+def performance_cue(params: dict, env: dict) -> tuple[Path, Path | None, int]:
+    """Resolve library audio and cover its complete duration with a valid H3 frame count."""
+    if not SPARK or os.environ.get("STUDIO_STRIX_CONTAINER") != "1":
+        raise HTTPException(400, "Audio-driven performance is available in the Strix Studio container")
+    if not all(media_tools().values()):
+        raise HTTPException(400, "Audio-driven performance needs ffmpeg and ffprobe")
+    if not params.get("image") or not inside(params["image"]).is_file():
+        raise HTTPException(400, "Choose a finished first frame for the performance")
+    if any(params.get(key) for key in ("references", "reference_videos", "reference_audios", "ref_turbo",
+                                        "first_frame_from", "last_frame_from", "silent", "loras")):
+        raise HTTPException(400, "Audio-driven performance takes a first frame and a soundtrack cue without references, LoRAs, or silent output")
+    if any(params.get(key) not in (None, "") for key in ("seconds", "frames")):
+        raise HTTPException(400, "The soundtrack cue sets the performance length. Leave seconds and frames unset.")
+    path, duration = performance_sound(params.get("performance_audio"))
+    mix = None
+    if "performance_mix" in params:
+        mix, mix_duration = performance_sound(params["performance_mix"])
+        if abs(mix_duration - duration) > 1 / FPS:
+            raise HTTPException(400, "The lead vocal and mix cues must cover the same passage and length")
+    frames = next((count for count in lengths.counts(longest_frames(env)) if count / FPS >= duration), None)
+    if frames is None:
+        raise HTTPException(400, "The performance cue is too long for this size. Choose a smaller preset or a shorter cue.")
+    return path, mix, frames
+
+
 def clip_seconds(params: dict) -> float:
     """The length of a job for the time estimate: a long video's total, else the clip's own seconds (at most LONGEST,
     over which the estimate counts a chain)."""
@@ -1934,7 +1971,8 @@ def build(kind: str, params: dict, job_id: str, room: bool = True) -> tuple[list
         raise HTTPException(400, "unknown preset or quality")
     sized = {**(PRESETS[preset][2] if preset in PRESETS else {}), **chosen}
     # any length the model takes: "frames" (17n + 5), or "seconds" brought to the nearest such count
-    frames = clip_frames(params, sized)
+    cue, mix, frames = (performance_cue(params, sized) if kind == "video" and "performance_audio" in params
+                        else (None, None, clip_frames(params, sized)))
     target = Path(params["output"]) if params.get("output") else clip_target(job_id, params)
     target = inside(target)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1959,6 +1997,13 @@ def build(kind: str, params: dict, job_id: str, room: bool = True) -> tuple[list
             raise HTTPException(400, "the last frame's picture is not in the studio's folder")
         env["LAST_FRAME"] = str(inside(ending))
     if kind == "video":  # text to video, or from an image the user already has
+        if cue is not None:
+            if not quality.startswith("fh"):
+                raise HTTPException(400, "Audio-driven performance uses the FastH3 qualities")
+            env["SPARK_BASE"] = "fasth3"
+            env["PERFORMANCE_AUDIO"] = str(cue)
+            if mix is not None:
+                env["PERFORMANCE_MIX"] = str(mix)
         pictures = references(params)
         if styles:
             # a LoRA made for one job on the reference model says what the clip must hold (lora_flows.py)
@@ -2701,6 +2746,7 @@ def state() -> dict:
             "x2": not SPARK and not local_windows,
             "ref2va": ref2va_ready(), "ref2va_turbo": ref2va_turbo_ready(), "reference_limit": REFERENCE_LIMIT,
             "strix_container": os.environ.get("STUDIO_STRIX_CONTAINER") == "1",
+            "performance_audio": SPARK and os.environ.get("STUDIO_STRIX_CONTAINER") == "1" and all(media_tools().values()),
             # reference videos and audio: wherever Ref2VA is installed
             "ref_media": ref2va_ready(), "reference_video_limit": REFERENCE_VIDEO_LIMIT,
             "reference_audio_limit": REFERENCE_AUDIO_LIMIT, "reference_total": REFERENCE_TOTAL,
@@ -2880,7 +2926,8 @@ def estimate_time(body: dict) -> dict:
 def clip_estimate(kind: str, params: dict, referenced: bool = False, ref_media: bool = False) -> int | None:
     """The time a job is expected to take on one machine (None where none was measured: a custom size or passes, a LoRA)."""
 
-    if kind not in ("video", "studio", "long") or params.get("preset") == "custom" or params.get("steps") not in (None, "") or params.get("loras"):
+    if (kind not in ("video", "studio", "long") or params.get("preset") == "custom" or params.get("steps") not in (None, "")
+            or params.get("loras") or "performance_audio" in params):
         return None
     return estimate(params.get("preset", ""), params.get("quality", "fh8" if SPARK else "standard"), clip_seconds(params),
                     kind == "video" and not params.get("image") and not params.get("first_frame_from"), referenced,
@@ -3054,6 +3101,12 @@ def queue_job(body: dict) -> dict:
         raise HTTPException(400, "unknown job kind")
     if WINCUDA and windows_cuda.unsupported(kind):  # refused when queued, with the reason: never sent to WSL or bash
         raise HTTPException(501, windows_cuda.unsupported(kind))
+    if "performance_mix" in params and "performance_audio" not in params:
+        raise HTTPException(400, "A performance mix needs a driving audio cue")
+    if "performance_audio" in params:
+        if kind != "video" or body.get("sparks") not in (None, 1) or body.get("placement") not in (None, {"worker": "head", "policy": "require"}):
+            raise HTTPException(400, "Audio-driven performance is a single local video job")
+        body = {**body, "sparks": 1, "placement": {"worker": "head", "policy": "require"}}
     placement = hub.placement(body.get("placement"), kind=kind)
     if kind == "long" and (params.get("last_image") or params.get("last_same") or params.get("last_frame_from")):
         raise HTTPException(400, "a last frame is for single clips: a long video is a chain of clips")

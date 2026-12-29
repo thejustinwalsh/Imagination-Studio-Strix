@@ -637,12 +637,13 @@ def prepared_video(path, size: tuple[int, int], limit: int, folder: Path) -> tup
     return target, frames
 
 
-def prepared_sound(path, seconds: float, folder: Path) -> Path:
+def prepared_sound(path, seconds: float, folder: Path, *, pad: bool = False) -> Path:
     """The first ``seconds`` of a file's sound as a stereo wav at the audio decoder's rate (mono is repeated)."""
 
     target = folder / f"sound_{uuid.uuid4().hex[:8]}.wav"
+    padding = ["-af", f"apad=whole_dur={seconds:.6f}"] if pad else []
     done = subprocess.run([_tool("ffmpeg"), "-v", "error", "-y", "-i", str(path), "-map", "0:a:0", "-vn", "-ac", "2", "-ar",
-                           str(AUDIO_RATE), "-t", f"{seconds:.6f}", "-c:a", "pcm_f32le", str(target)], capture_output=True, text=True)
+                           str(AUDIO_RATE), *padding, "-t", f"{seconds:.6f}", "-c:a", "pcm_f32le", str(target)], capture_output=True, text=True)
     if done.returncode or not target.is_file() or target.stat().st_size < 1024:
         sys.exit(f"cannot read sound from {path}: {done.stderr.strip()}")
     return target
@@ -878,12 +879,68 @@ def default_sparsity(args, loras: bool) -> float:
     return sparsity
 
 
+def lock_video_audio(workflow: dict, audio_file: str, picture_frames: int) -> None:
+    """Keep clean source audio in the target AV latent; render and save only the picture."""
+    workflow.update({
+        "24": {"class_type": "LoadAudio", "inputs": {"audio": audio_file}},
+        "25": {"class_type": "VAEEncodeAudio", "inputs": {"audio": ["24", 0], "vae": ["5", 0]}},
+        "26": {"class_type": "SolidMask", "inputs": {"value": 0.0, "width": 64, "height": 64}},
+        "27": {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["25", 0], "mask": ["26", 0]}},
+        "28": {"class_type": "LTXVConcatAVLatent", "inputs": {"video_latent": ["6", 1], "audio_latent": ["27", 0]}},
+        # Cut the padded tail before H.264 encoding so B-frame packet order cannot extend the delivery.
+        "29": {"class_type": "ImageFromBatch", "inputs": {"image": workflow["15"]["inputs"]["images"],
+                                                        "batch_index": 0, "length": picture_frames}},
+    })
+    workflow["12"]["inputs"]["latent_image"] = ["28", 0]
+    workflow["15"]["inputs"]["images"] = ["29", 0]
+    workflow["15"]["inputs"].pop("audio")
+    del workflow["14"]
+
+
+def render_performance(workflow: dict, target: Path, cue: Path, mix: Path, duration: float, frames: int) -> float:
+    """Render from the driving cue on managed ComfyUI and lay the requested original audio from t=0."""
+    with tempfile.TemporaryDirectory(prefix="studio-performance-", dir=target.parent) as scratch:
+        folder = Path(scratch)
+        try:
+            guidance = prepared_sound(cue, frames / FPS, folder, pad=True)
+            lock_video_audio(workflow, upload(str(guidance)), math.ceil(duration * FPS))
+            item, elapsed = render(workflow, "12")
+            picture = folder / "picture.mp4"
+            fetch(item, picture)
+        finally:
+            forget_uploads()
+        output = folder / "performance.mp4"
+        done = subprocess.run([_tool("ffmpeg"), "-v", "error", "-i", str(picture), "-i", str(mix),
+                               "-map", "0:v:0", "-map", "1:a:0", "-t", f"{duration:.6f}",
+                               "-c:v", "copy", "-c:a", "aac", "-b:a", SOUND_BITRATE, "-movflags", "+faststart", str(output)],
+                              capture_output=True, text=True, timeout=90)
+        if done.returncode:
+            sys.exit(f"could not mux the original performance audio: {done.stderr.strip()}")
+        output.replace(target)
+    return elapsed
+
+
 def video(args) -> None:
     for name, value, step in (("width", args.width, 32), ("height", args.height, 32)):
         if value % step:
             sys.exit(f"--{name} must be a multiple of {step}, got {value}")
     if (args.frames - 5) % 17:
         sys.exit(f"--frames must be 17n + 5 (22, 39, 56, ... 362), got {args.frames}")
+    cue = Path(args.performance_audio) if args.performance_audio else None
+    if args.performance_mix and cue is None:
+        sys.exit("a performance mix needs a driving audio cue")
+    if cue is not None:
+        if not args.first_frame or args.ref or args.ref_video or args.ref_audio or args.lora or args.base == "h3":
+            sys.exit("audio-driven performance needs a first frame and FastH3 without references or LoRAs")
+        media = probe_media(cue)
+        cue_duration = media["audio_seconds"]
+        if not media["audio"] or not 2 <= cue_duration <= min(15, args.frames / FPS):
+            sys.exit("audio-driven performance needs a 2 to 15 second cue covered by the render's full duration")
+        mix = Path(args.performance_mix) if args.performance_mix else cue
+        if mix != cue:
+            mixed = probe_media(mix)
+            if not mixed["audio"] or abs(mixed["audio_seconds"] - cue_duration) > 1 / FPS:
+                sys.exit("the lead vocal and mix cues must cover the same passage and length")
     if args.ref or args.ref_video or args.ref_audio:
         return reference(args)
     base = args.base == "h3"
@@ -978,7 +1035,8 @@ def video(args) -> None:
                                                           "denoise": 1.0}}
     w["11"] = {"class_type": "CFGGuider", "inputs": {"model": model, "positive": ["6", 0], "negative": ["7", 0],
                                                      "cfg": 1.0}}
-    save_sound(w, ["14", 0], w["16"]["inputs"]["filename_prefix"] + "_sound")
+    if cue is None:
+        save_sound(w, ["14", 0], w["16"]["inputs"]["filename_prefix"] + "_sound")
     cropped = crop_frames(w, args.crop, args.width, args.height) if args.crop else True
     attention = f"sparse attention {sparsity}" if sparsity > 0 else "dense attention"
     runs = ("TensorFold int8 blocks in ComfyUI" + (", the LoRA merged into them" if loras else "")) if args.engine == "tensorfold" else "ComfyUI, MiniMax H3 bf16" if base else f"ComfyUI, FastH3 {args.weights}"
@@ -987,15 +1045,19 @@ def video(args) -> None:
     progress_file.begin(f"{runs} · {args.width}x{args.height} {args.frames}f", args.steps)
     if gpus.split():
         print(f"[tensorfold] gpus: {gpus.describe()}", flush=True)
-    item, seconds = render(w, "12")
     target = Path(args.output)
-    fetch(item, target)
-    finish_sound(item, target, args.frames)
+    if cue is not None:
+        seconds = render_performance(w, target, cue, mix, cue_duration, args.frames)
+    else:
+        item, seconds = render(w, "12")
+        fetch(item, target)
+        finish_sound(item, target, args.frames)
     if not cropped:
         crop_file(target, args.crop)
     print("[tensorfold] " + json.dumps({"output": str(target), "engine": ENGINE, "forwards": args.steps,
                                         "total_s": round(seconds, 1), "frames": args.frames,
                                         "size": [args.width, args.height], "sparsity": sparsity,
+                                        **({"performance_audio": True, "cue_seconds": cue_duration} if cue is not None else {}),
                                         **({"cropped_to": args.crop} if args.crop else {})}), flush=True)
     progress_file.done(seconds, target.name)
 
@@ -1520,6 +1582,8 @@ def main() -> None:
                    help="match: references scaled down to the clip's pixel area (what the adapter was trained with); "
                         "max: up to 2048 pixels on the short edge, several times slower")
     v.add_argument("--first-frame", default="", help="an image the clip starts from")
+    v.add_argument("--performance-audio", default="", help="fixed audio that drives an image-to-video performance")
+    v.add_argument("--performance-mix", default="", help="an aligned full mix to use for playback while the driving cue conditions the performance")
     v.add_argument("--last-frame", default="", help="an image the clip ends on (with or without --first-frame)")
     v.add_argument("--text-encoder", default=os.environ.get("TEXT_ENCODER") or "regular",
                    help="regular, or the file name of another MiniMax H3 text encoder in ComfyUI's text_encoders folder")

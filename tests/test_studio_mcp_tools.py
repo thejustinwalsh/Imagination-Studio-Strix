@@ -92,6 +92,21 @@ def test_edits_long_takes_and_references_go_to_the_queue(studio):
     assert "first_frame" in refused("queue_clip", prompt="x", references=["uploads/hero.png"], first_frame="uploads/street.png")
 
 
+def test_performance_tool_needs_a_capable_container_and_passes_the_two_cues(monkeypatch, studio):
+    args = {"prompt": "sing in close-up", "first_frame": "uploads/hero.png", "audio": "uploads/vocal.wav", "mix": "uploads/mix.wav"}
+    assert "queue_performance_clip" not in {t["name"] for t in mcp.answer({"method": "tools/list"})["tools"]}
+    assert "does not offer" in refused("queue_performance_clip", **args)
+    call = mcp.call
+    monkeypatch.setattr(mcp, "call", lambda method, path, *args: {"performance_audio": True} if path == "/api/state"
+                        else call(method, path, *args))
+    listed = {t["name"]: t for t in mcp.answer({"method": "tools/list"})["tools"]}
+    assert listed["queue_performance_clip"]["inputSchema"]["required"] == ["prompt", "first_frame", "audio"]
+    tool("queue_performance_clip", **args)
+    assert studio[-1][0:2] == ("POST", "/api/jobs")
+    assert studio[-1][2]["params"] == {"prompt": args["prompt"], "image": args["first_frame"],
+                                        "performance_audio": args["audio"], "performance_mix": args["mix"]}
+
+
 def test_sounds_a_song_under_a_clip_and_the_qa_gate(studio):
     tool("queue_sound", kind="sfx", prompt="a door creaks", seconds=4, video="renders/a.mp4")
     assert studio[-1][2] == {"kind": "sfx", "params": {"prompt": "a door creaks", "seconds": 4}}  # an effect takes no clip
