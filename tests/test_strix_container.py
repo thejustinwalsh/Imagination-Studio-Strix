@@ -309,14 +309,12 @@ def test_ffmpeg_pin_is_recorded_and_verified_by_the_build():
         if line and not line.startswith("#") and "=" in line:
             key, _, value = line.partition("=")
             env[key.strip()] = value.strip()
-    assert re.fullmatch(r"[0-9a-f]{64}", env.get("FFMPEG_SHA256", "")), "the pin records a SHA256"
-    assert env.get("FFMPEG_RELEASE", "").startswith("autobuild-"), "an immutable dated release, not rolling latest"
-    asset = env.get("FFMPEG_ASSET", "")
-    assert "linux64-gpl" in asset and asset.endswith(".tar.xz"), asset
-    assert env.get("FFMPEG_TOPDIR", "") in asset, "the extract directory matches the asset"
-    # The Containerfile sources the pin, verifies the SHA256 before extracting, and
-    # asserts the encoders at build time so a bad pin fails the build, not the host.
     containerfile = read("container/Containerfile")
+    assert re.search(r"^FROM ghcr\.io/[^ ]+@sha256:[0-9a-f]{64} AS ffmpeg-source$", containerfile, re.M)
+    assert "COPY --from=ffmpeg-source /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/" in containerfile
+    for name in ("FFMPEG_SHA256", "FFPROBE_SHA256"):
+        assert re.fullmatch(r"[0-9a-f]{64}", env.get(name, "")), f"the pin records {name}"
+        assert f'"${name}"' in containerfile
     assert "ffmpeg-pin.env" in containerfile
     assert "sha256sum -c" in containerfile
     assert "libx264" in containerfile and "libx265" in containerfile

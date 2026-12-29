@@ -82,10 +82,11 @@ paths need a build that carries the encoders. (An earlier smoke check matched
 `libx264|libopenh264` and so passed on `libopenh264` alone — that masked the
 gap; the gate now asserts `libx264`/`libx265` exactly and fails the build.)
 
-The image therefore ships **BtbN's ffmpeg 9.1 release-branch build** (commit
-`g0cad0744d7`), from the immutable dated release `autobuild-2026-12-10-15-30`,
-pinned by SHA256 in `container/ffmpeg-pin.env` and verified at build time before
-it is extracted. Its configure line carries `--enable-libx264 --enable-libx265
+The image ships **BtbN's ffmpeg 9.1 release-branch build** (`g0cad0744d7`). The
+container recipe copies `ffmpeg` and `ffprobe` from the verified Studio image
+pinned in its `ffmpeg-source` stage and checks both binary hashes against
+`container/ffmpeg-pin.env`. Keep the donor digest in GHCR for reproducible builds.
+The build's configure line carries `--enable-libx264 --enable-libx265
 --enable-vaapi --enable-amf`, third-party libs linked static, and runtime CPU
 dispatch: on Strix Halo (Zen 5, full-width AVX-512) ffmpeg and x264 both detect
 the CPU at run time, so this generic build **uses AVX-512 on the machine**
