@@ -91,7 +91,7 @@ Those model terms still apply. It calls externally installed ComfyUI nodes; no G
   is bundled. FFmpeg is licensed under LGPL-2.1-or-later or GPL-2.0-or-later depending on how it was built.
 - The **Strix Halo container** (`container/`, `docs/strix-halo-container.md`) bundles a pinned **GPL/version3**
   ffmpeg build from BtbN's FFmpeg-Builds, `ffmpeg 9.1` release-branch commit `g0cad0744d7`. The executables come from
-  the digest-pinned `ffmpeg-source` image and are verified against `container/ffmpeg-pin.env`. It ships `libx264`, `libx265`, `libvpx`,
+  the digest-pinned `verified-studio` image and are verified against `container/ffmpeg-pin.env`. It ships `libx264`, `libx265`, `libvpx`,
   `libaom`, `libdav1d`, `libsvtav1`, `libopus`, `libmp3lame`, `libwebp`, `libtheora`, `libxvid`, `libzimg`,
   `libvidstab`, VAAPI/AMF/Vulkan and the rest of that build's static libraries. Because it is a GPL build shipped in
   a public image, the **corresponding source** must accompany it: FFmpeg (LGPL-2.1-or-later / GPL-2.0-or-later),

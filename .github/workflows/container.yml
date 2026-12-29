@@ -16,6 +16,14 @@ name: strix-container
 
 on:
   workflow_dispatch:
+    inputs:
+      build_target:
+        description: "Studio code release or full runtime rebuild"
+        type: choice
+        default: studio-release
+        options:
+          - studio-release
+          - runtime
   push:
     branches: [main]
 
@@ -108,6 +116,8 @@ jobs:
           fi
       - name: Build
         id: tag
+        env:
+          STRIX_BUILD_TARGET: ${{ inputs.build_target || 'runtime' }}
         run: |
           . container/base.env
           REF="$GITHUB_SHA"
@@ -115,6 +125,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           docker build \
             --file container/Containerfile \
+            --target "$STRIX_BUILD_TARGET" \
             --build-arg "BASE_IMAGE=$STRIX_BASE_REGISTRY/$STRIX_BASE_IMAGE@$STRIX_BASE_DIGEST" \
             --build-arg "COMFYUI_PIN=$STRIX_COMFYUI_PIN" \
             --build-arg "STUDIO_REF=$REF" \

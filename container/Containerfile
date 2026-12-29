@@ -27,11 +27,21 @@
 # mount (SPARK_MODELS), and nothing here downloads any.
 
 ARG BASE_IMAGE=docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d5552949977330308d8c25e212a94f5e8dfcc061cae
-# The verified Studio image that shipped this copy of FFmpeg. Keep this donor
-# in GHCR so rebuilds can retrieve the same binaries after tarball expiry.
-FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f9deed6f890ab3c7d6e0384eca17d0c448ecde65e66b9a71613383de8f711090 AS ffmpeg-source
+# Keep the verified runtime in GHCR. Code-only releases inherit its dependency
+# stack, and runtime rebuilds can retrieve its FFmpeg binaries after tarball expiry.
+FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f9deed6f890ab3c7d6e0384eca17d0c448ecde65e66b9a71613383de8f711090 AS verified-studio
 
-FROM ${BASE_IMAGE}
+FROM scratch AS studio-source
+COPY container/ /opt/studio/container/
+COPY app/ /opt/studio/app/
+COPY spark/ /opt/studio/spark/
+COPY scripts/ /opt/studio/scripts/
+COPY mcp/ /opt/studio/mcp/
+COPY prompts/ /opt/studio/prompts/
+COPY *.py /opt/studio/
+COPY CREDITS.md THIRD_PARTY_NOTICES.md NOTICE LICENSE VERSION requirements.lock README.md /opt/studio/
+
+FROM ${BASE_IMAGE} AS runtime
 
 ARG COMFYUI_PIN=b9b290e43f1eb379946dfeb013faf9bbefa1a618
 ARG STUDIO_REF=unknown
@@ -57,14 +67,7 @@ RUN set -eux; \
 # The Studio's code. No .git ever enters the image (.containerignore /
 # .dockerignore keep it out of the build context, and the COPY list below names
 # the directories explicitly), so scripts/app.sh takes its direct-server path.
-COPY container/ /opt/studio/container/
-COPY app/ /opt/studio/app/
-COPY spark/ /opt/studio/spark/
-COPY scripts/ /opt/studio/scripts/
-COPY mcp/ /opt/studio/mcp/
-COPY prompts/ /opt/studio/prompts/
-COPY *.py /opt/studio/
-COPY CREDITS.md THIRD_PARTY_NOTICES.md NOTICE LICENSE VERSION requirements.lock README.md /opt/studio/
+COPY --from=studio-source /opt/studio/ /opt/studio/
 
 # 1. Capture the inherited GPU packages and assert they are a ROCm build. The
 #    constraints file keeps every later install from replacing them (the recipe's
@@ -127,7 +130,7 @@ RUN set -eux; \
 #    those paths need a build that has them. Copy the exact BtbN 9.1 binaries from
 #    the verified image and check both hashes and encoders. The executables use
 #    /usr/local/bin, ahead of the base's /usr/bin/ffmpeg on PATH.
-COPY --from=ffmpeg-source /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/
+COPY --from=verified-studio /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/
 RUN set -eux; \
     . /opt/studio/container/ffmpeg-pin.env; \
     printf '%s  %s\n' "$FFMPEG_SHA256" /usr/local/bin/ffmpeg "$FFPROBE_SHA256" /usr/local/bin/ffprobe | sha256sum -c -; \
@@ -187,3 +190,26 @@ ENV PREFIX=/data/prefix \
 WORKDIR /opt/studio
 
 CMD ["/bin/bash"]
+
+# The same application code on a tested runtime. Fail before copying if the
+# release would need a different model engine or Python dependency stack.
+FROM verified-studio AS studio-release
+ARG STUDIO_REF=unknown
+LABEL io.strix.studio-ref="${STUDIO_REF}"
+RUN --mount=type=bind,from=studio-source,source=/opt/studio,target=/new-studio \
+    set -eu; \
+    for path in requirements.lock app/motion-requirements.txt container/gpu-packages.lock container/base.env; do \
+        expected="$(sha256sum "/opt/studio/$path" | cut -d' ' -f1)"; \
+        proposed="$(sha256sum "/new-studio/$path" | cut -d' ' -f1)"; \
+        test "$expected" = "$proposed" || { echo "$path changed: build the runtime target" >&2; exit 1; }; \
+    done
+COPY --from=studio-source /opt/studio/ /opt/studio/
+RUN set -eu; \
+    . /opt/studio/container/ffmpeg-pin.env; \
+    printf '%s  %s\n' "$FFMPEG_SHA256" /usr/local/bin/ffmpeg "$FFPROBE_SHA256" /usr/local/bin/ffprobe | sha256sum -c -; \
+    install -m 0755 /opt/studio/container/entrypoint.sh /usr/local/bin/imagination-studio; \
+    install -m 0755 /opt/studio/container/agent-cli.sh /usr/local/bin/imagination-studio-agent; \
+    install -m 0755 /opt/studio/container/smoke.sh /usr/local/bin/imagination-studio-smoke; \
+    install -m 0755 /opt/studio/container/gpu-check.sh /usr/local/bin/imagination-studio-gpu-check
+
+FROM runtime AS default

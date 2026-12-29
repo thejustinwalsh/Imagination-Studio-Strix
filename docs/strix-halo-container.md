@@ -84,7 +84,7 @@ gap; the gate now asserts `libx264`/`libx265` exactly and fails the build.)
 
 The image ships **BtbN's ffmpeg 9.1 release-branch build** (`g0cad0744d7`). The
 container recipe copies `ffmpeg` and `ffprobe` from the verified Studio image
-pinned in its `ffmpeg-source` stage and checks both binary hashes against
+pinned in its `verified-studio` stage and checks both binary hashes against
 `container/ffmpeg-pin.env`. Keep the donor digest in GHCR for reproducible builds.
 The build's configure line carries `--enable-libx264 --enable-libx265
 --enable-vaapi --enable-amf`, third-party libs linked static, and runtime CPU
@@ -324,9 +324,12 @@ scripts/strix-container-build.sh --smoke    # builds <published>:sha-<commit> an
 ```
 
 CI (`.github/workflows/container.yml`) builds the same image on every push to
-`main` and publishes **only on `workflow_dispatch`**: trigger it (Actions →
-strix-container → *Run workflow*), watch it through, and record the digest it
-prints in *Recorded image* below.
+`main` and publishes **only on `workflow_dispatch`**. In Actions → strix-container
+→ *Run workflow*, choose `studio-release` for a code update on the verified Studio
+runtime. That build checks the dependency pins and keeps the established ROCm,
+graphics, and FFmpeg runtime from the digest in `container/Containerfile`. Choose
+`runtime` when changing dependencies or rebuilding the runtime. Record the digest
+from the successful workflow in *Recorded image* below.
 
 ## Update and rollback
 

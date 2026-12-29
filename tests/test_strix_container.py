@@ -310,14 +310,24 @@ def test_ffmpeg_pin_is_recorded_and_verified_by_the_build():
             key, _, value = line.partition("=")
             env[key.strip()] = value.strip()
     containerfile = read("container/Containerfile")
-    assert re.search(r"^FROM ghcr\.io/[^ ]+@sha256:[0-9a-f]{64} AS ffmpeg-source$", containerfile, re.M)
-    assert "COPY --from=ffmpeg-source /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/" in containerfile
+    assert re.search(r"^FROM ghcr\.io/[^ ]+@sha256:[0-9a-f]{64} AS verified-studio$", containerfile, re.M)
+    assert "COPY --from=verified-studio /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/" in containerfile
     for name in ("FFMPEG_SHA256", "FFPROBE_SHA256"):
         assert re.fullmatch(r"[0-9a-f]{64}", env.get(name, "")), f"the pin records {name}"
         assert f'"${name}"' in containerfile
     assert "ffmpeg-pin.env" in containerfile
     assert "sha256sum -c" in containerfile
     assert "libx264" in containerfile and "libx265" in containerfile
+
+
+def test_studio_release_keeps_the_verified_runtime_and_checks_dependency_pins():
+    recipe = read("container/Containerfile").split("FROM verified-studio AS studio-release\n", 1)[1]
+    assert "COPY --from=studio-source /opt/studio/ /opt/studio/" in recipe
+    for file in ("requirements.lock", "app/motion-requirements.txt", "container/gpu-packages.lock", "container/base.env"):
+        assert file in recipe
+    assert "build the runtime target" in recipe
+    workflow = read(".github/workflows/container.yml")
+    assert "default: studio-release" in workflow and '--target "$STRIX_BUILD_TARGET"' in workflow
 
 
 def test_deployment_docs_name_the_port_and_the_digest_pull():
