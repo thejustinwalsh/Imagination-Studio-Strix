@@ -60,9 +60,10 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
 # them; app/studio_home.py probes with pgrep), find (the GPU check's device
 # scan), awk (the render scripts) and xz (archived runtime downloads). The
 # base image's own packages are left untouched; this only adds what is missing.
-# MediaPipe's native pose task loads EGL even when using the CPU delegate.
+# MediaPipe's native pose task links EGL and GLES even on the CPU delegate.
 RUN set -eux; \
-    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz unzip git chromium-headless blender mesa-libGL libglvnd-egl; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs \
+      procps-ng findutils gawk xz unzip git chromium-headless blender mesa-libGL libglvnd-egl libglvnd-gles; \
     dnf clean all; rm -rf /var/cache/dnf/*
 
 # The Studio's code. No .git ever enters the image (.containerignore /
@@ -197,10 +198,10 @@ CMD ["/bin/bash"]
 FROM verified-studio AS studio-release
 ARG STUDIO_REF=unknown
 LABEL io.strix.studio-ref="${STUDIO_REF}"
-# Older verified images shipped MediaPipe without its native EGL loader.
+# Older verified images shipped MediaPipe without EGL and GLES.
 RUN set -eux; \
-    if ! rpm -q libglvnd-egl; then \
-        dnf -y install --setopt=install_weak_deps=False --nodocs libglvnd-egl; \
+    if ! rpm -q libglvnd-egl libglvnd-gles; then \
+        dnf -y install --setopt=install_weak_deps=False --nodocs libglvnd-egl libglvnd-gles; \
         dnf clean all; rm -rf /var/cache/dnf/*; \
     fi
 RUN --mount=type=bind,from=studio-source,source=/opt/studio,target=/new-studio \
