@@ -29,7 +29,7 @@
 ARG BASE_IMAGE=docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d5552949977330308d8c25e212a94f5e8dfcc061cae
 # Keep the verified runtime in GHCR. Code-only releases inherit its dependency
 # stack, and runtime rebuilds can retrieve its FFmpeg binaries after tarball expiry.
-FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6 AS verified-studio
+FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409 AS verified-studio
 
 FROM scratch AS studio-source
 COPY container/ /opt/studio/container/

@@ -468,7 +468,7 @@ index 85d3b77..79f8b4e 100644
 +      "name": "Imagination Studio \u00b7 Strix Halo container",
 +      "container_name": "imagination-studio-strix",
 +      "group": "Dev/Experimental Toolboxes",
-+      "image": "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6",
++      "image": "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409",
 +      "channel": "experimental",
 +      "maturity": "experimental",
 +      "description": "Imagination Studio on AMD Strix Halo: the Studio's queue, its ComfyUI lifecycle and its memory guards in a rootless Podman container on kyuz0's ROCm base image. Experimental: no GPU validation yet.",
@@ -992,7 +992,7 @@ index 0000000..11b9dfb
 +
 +# The published image. Digest-pinned: the value the Studio repository's
 +# docs/strix-halo-container.md records for the current build.
-+DEFAULT_IMAGE = "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6"
++DEFAULT_IMAGE = "ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409"
 +
 +DEFAULT_HOST_PORT = 18081  # 18080 is another service on the target machine
 +CONTAINER_PORT = 7870

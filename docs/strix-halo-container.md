@@ -220,7 +220,7 @@ The published image is pulled **by digest**, never by an assumed `latest`. The
 digest recorded for the current build is in *Recorded image* below.
 
 ```bash
-podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6
+podman pull ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409
 ```
 
 The package is public (the repository is public): anonymous pulls work, no
@@ -236,7 +236,7 @@ podman login ghcr.io   # username + a read:packages token (a classic PAT or fine
 From a checkout of this repository (the helpers live in `scripts/`):
 
 ```bash
-STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6 \
+STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409 \
   scripts/strix-container-run.sh
 ```
 
@@ -439,7 +439,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6
+Environment=STRIX_IMAGE=ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409
 ExecStart=%h/imagination-studio/scripts/strix-container-run.sh
 ExecStop=%h/.local/bin/podman-stop %h
 TimeoutStopSec=90
@@ -472,14 +472,14 @@ The digest of the image CI published from this branch, with the run that
 published it. Updated by hand from the workflow summary; the pull, run and
 rollback commands above use exactly this reference.
 
-- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6`
-- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-63475e34670fce1e2f4177e0b3c8376952116354`
-- **Studio commit:** `63475e34670fce1e2f4177e0b3c8376952116354` (`io.strix.studio-ref`). Includes audio-driven FastH3 takes on the verified Studio runtime.
-- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:892ed136bcdab1d79c2a3988f4fa02ac7f72a325042ea26c0d6d8f0f2853357a`)
+- **Published image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:b2ab91f69323678df952681e34a6bd13f51680c052739124a8e95324b3ac0409`
+- **Tag:** `ghcr.io/thejustinwalsh/imagination-studio-strix:sha-6005cd0b29469cde1b3535c490e3cce1841a7b39`
+- **Studio commit:** `6005cd0b29469cde1b3535c490e3cce1841a7b39` (`io.strix.studio-ref`). Includes audio-driven FastH3 and the EGL and GLES loaders for CPU pose analysis.
+- **Platform:** `linux/amd64` (the published manifest is an OCI index; the amd64 child is `sha256:94b2dcbc3afb5cb4f5923e3a184239cddb0aa0dd0f6f6c45eac197f75f155ea7`)
 - **Base image:** `docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fe…` (full digest in `container/base.env`)
-- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/52604848770> — code-only release from the verified runtime. The publish workflow smoke-checks the built image and the pulled digest.
+- **Publish run:** <https://github.com/thejustinwalsh/Imagination-Studio-Strix/actions/runs/52762048450> — verified runtime with the MediaPipe EGL and GLES loaders added. The publish workflow smoke-checks the built image and the pulled digest.
 - **Package visibility:** public (anonymous pulls verified against the registry).
-- **Previous image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f9deed6f890ab3c7d6e0384eca17d0c448ecde65e66b9a71613383de8f711090`. This is also the verified runtime donor for this release.
+- **Previous image:** `ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6`. This is also the verified runtime donor for this release.
 
 To move to a newer build, run `.github/workflows/container.yml` (workflow_dispatch)
 from the commit whose image you want, then replace the digest above and in the
