@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Strix Halo Studio container's smoke check. Runs INSIDE the image, with no
-# GPU and no models: it proves the image is whole — the inherited ROCm torch,
-# the seeded ComfyUI, the Studio server starting and answering, the access key,
+# GPU or video generation models: it checks the inherited ROCm torch,
+# the seeded ComfyUI, the Studio server and access key, CPU pose analysis,
 # and a clean shutdown. CI runs it on the built image; operators run it on the
 # target host with `podman run --rm <image> imagination-studio-smoke`.
 #
@@ -155,6 +155,28 @@ if [ "$UP" = 1 ]; then
   else
     bad "Motion Previs is missing an analysis layer"
     sed 's/^/    /' "$PREFIX/motion-bootstrap.log"
+  fi
+  # MediaPipe loads its native library on task creation, after import succeeds.
+  if timeout 60 "$MOTION_PYTHON" - "$PREFIX/motion-models/pose_landmarker_lite.task" <<'PYTHON'
+import sys
+
+import mediapipe as mp
+import numpy as np
+from mediapipe.tasks import python as tasks
+from mediapipe.tasks.python import vision
+
+options = vision.PoseLandmarkerOptions(
+    base_options=tasks.BaseOptions(model_asset_path=sys.argv[1], delegate=tasks.BaseOptions.Delegate.CPU),
+    running_mode=vision.RunningMode.VIDEO,
+)
+frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.zeros((256, 256, 3), dtype=np.uint8))
+with vision.PoseLandmarker.create_from_options(options) as landmarker:
+    landmarker.detect_for_video(frame, 0)
+PYTHON
+  then
+    ok "Motion Previs CPU pose task processed a frame"
+  else
+    bad "Motion Previs CPU pose task could not process a frame"
   fi
   section "Agent CLIs (no provider sign-in)"
   for CLI in claude codex; do

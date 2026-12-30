@@ -29,7 +29,7 @@
 ARG BASE_IMAGE=docker.io/kyuz0/amd-strix-halo-comfyui@sha256:384aa1fecef6a841832e0d5552949977330308d8c25e212a94f5e8dfcc061cae
 # Keep the verified runtime in GHCR. Code-only releases inherit its dependency
 # stack, and runtime rebuilds can retrieve its FFmpeg binaries after tarball expiry.
-FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:f9deed6f890ab3c7d6e0384eca17d0c448ecde65e66b9a71613383de8f711090 AS verified-studio
+FROM ghcr.io/thejustinwalsh/imagination-studio-strix@sha256:fc82103a7bd64983a9674672610a6128ee4a74a48c8c6cfbd47d38e176645ed6 AS verified-studio
 
 FROM scratch AS studio-source
 COPY container/ /opt/studio/container/
@@ -60,8 +60,9 @@ LABEL org.opencontainers.image.title="imagination-studio-strix" \
 # them; app/studio_home.py probes with pgrep), find (the GPU check's device
 # scan), awk (the render scripts) and xz (archived runtime downloads). The
 # base image's own packages are left untouched; this only adds what is missing.
+# MediaPipe's native pose task loads EGL even when using the CPU delegate.
 RUN set -eux; \
-    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz unzip git chromium-headless blender mesa-libGL; \
+    dnf -y install --setopt=install_weak_deps=False --nodocs procps-ng findutils gawk xz unzip git chromium-headless blender mesa-libGL libglvnd-egl; \
     dnf clean all; rm -rf /var/cache/dnf/*
 
 # The Studio's code. No .git ever enters the image (.containerignore /
@@ -196,6 +197,12 @@ CMD ["/bin/bash"]
 FROM verified-studio AS studio-release
 ARG STUDIO_REF=unknown
 LABEL io.strix.studio-ref="${STUDIO_REF}"
+# Older verified images shipped MediaPipe without its native EGL loader.
+RUN set -eux; \
+    if ! rpm -q libglvnd-egl; then \
+        dnf -y install --setopt=install_weak_deps=False --nodocs libglvnd-egl; \
+        dnf clean all; rm -rf /var/cache/dnf/*; \
+    fi
 RUN --mount=type=bind,from=studio-source,source=/opt/studio,target=/new-studio \
     set -eu; \
     for path in requirements.lock app/motion-requirements.txt container/gpu-packages.lock container/base.env; do \
